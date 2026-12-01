@@ -2,11 +2,11 @@
   "tools": {
     "node": {
       "versions": {
-        "24.22.3": {
-          "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz",
-          "url_windows": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip",
-          "sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb",
-          "sha256_windows": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f",
+        "24.23.0": {
+          "url": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.xz",
+          "url_windows": "https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip",
+          "sha256": "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369",
+          "sha256_windows": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
           "binaries": ["bin/node", "bin/npm", "bin/npx", "bin/corepack"],
           "lts": true
         },
@@ -1532,6 +1532,15 @@
     },
     "mailpit": {
       "versions": {
+        "1.34.1": {
+          "url": "https://github.com/axllent/mailpit/releases/download/v1.34.1/mailpit-linux-amd64.tar.gz",
+          "url_windows": "https://github.com/axllent/mailpit/releases/download/v1.34.1/mailpit-windows-amd64.zip",
+          "sha256": "018fb5d931f8d3725ea46839622fcb89ab2440a104186c7f410a74ada04895cc",
+          "sha256_windows": "6a562cb4d37d5806fa024e0614de7513e0b132934d47bd9b249bed1ff31eced3",
+          "binaries": ["mailpit"],
+          "binaries_windows": ["mailpit.exe"],
+          "lts": true
+        },
         "1.34.0": {
           "url": "https://github.com/axllent/mailpit/releases/download/v1.34.0/mailpit-linux-amd64.tar.gz",
           "url_windows": "https://github.com/axllent/mailpit/releases/download/v1.34.0/mailpit-windows-amd64.zip",
@@ -2218,6 +2227,19 @@
           "sha256_windows": "b588e722d435edb6d6d6a9115dfb7a68c928237bf0010a307ebf3942126b025d",
           "binaries": ["electerm"],
           "binaries_windows": ["electerm.exe"],
+          "lts": true
+        }
+      }
+    },
+    "uniterm": {
+      "versions": {
+        "2.0.1": {
+          "url": "https://github.com/ys-ll/uniterm/releases/download/v2.0.1/uniterm-linux-amd64-v2.0.1.tar.gz",
+          "url_windows": "https://github.com/ys-ll/uniterm/releases/download/v2.0.1/uniterm-windows-amd64-portable-v2.0.1.zip",
+          "sha256": "18525bff8f20cadadccd37cd4f4c752e2d2139d9f75918ecaef765a1f61f8e09",
+          "sha256_windows": "b5f1724b7b4b8d3269644e6c2d9dd2ae4765e0e4dd509c2620a2c0af515b9360",
+          "binaries": ["uniTerm"],
+          "binaries_windows": ["uniTerm.exe"],
           "lts": true
         }
       }
