@@ -2367,6 +2367,15 @@
     },
     "uv": {
       "versions": {
+        "0.13.11": {
+          "url": "https://releases.astral.sh/github/uv/releases/download/0.13.11/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.11/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "302504ac093f11a479d0618c2ebacd08ebeae16eb396b95a306a303a1a5ae6e3",
+          "sha256_windows": "a3d41202a941be98284f1bd00dd469e9a2450e2207885b1db85b8680ba843b8b",
+          "binaries": ["uv"],
+          "binaries_windows": ["uv.exe"],
+          "lts": true
+        },
         "0.13.10": {
           "url": "https://releases.astral.sh/github/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz",
           "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.10/uv-x86_64-pc-windows-msvc.zip",
