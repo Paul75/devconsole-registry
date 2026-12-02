@@ -11,7 +11,7 @@ Usage:
   scripts/check-versions.py --add php@8.5.10 # ajoute une version (entry JSON stdin)
 
 Outils GitHub releases: node, bun, caddy, mailpit, composer, zed, vscodium,
-tabby, uniterm, go, postgres, windterm, bruno, cloudflared, gh, jq, keepassxc, lazygit,
+tabby, uniterm, oxideterm, go, postgres, windterm, bruno, cloudflared, gh, jq, keepassxc, lazygit,
 mkcert, uv, drawio, gimp.
 Outils APIs dediees: python (python-build-standalone + SHA256SUMS), vscode
 (update.code.visualstudio.com), jdk (Adoptium API), rust (channel-rust-stable.toml),
@@ -281,6 +281,12 @@ def check_uniterm(current: dict[str, Any], args: argparse.Namespace) -> list[Upd
     # Releases stables ys-ll/uniterm : tag "v2.0.1", assets
     # uniterm-linux-amd64-v<ver>.tar.gz / uniterm-windows-amd64-portable-v<ver>.zip.
     return check_github_latest("uniterm", "ys-ll/uniterm", current, args)
+
+
+def check_oxideterm(current: dict[str, Any], args: argparse.Namespace) -> list[Update]:
+    # Releases stables AnalyseDeCircuit/oxideterm : tag "v2.5.0", assets
+    # OxideTerm_<ver>_linux_x64_portable.tar.gz / ..._windows_x64_portable.zip.
+    return check_github_latest("oxideterm", "AnalyseDeCircuit/oxideterm", current, args)
 
 
 def check_spekter(current: dict[str, Any], args: argparse.Namespace) -> list[Update]:
@@ -1355,6 +1361,7 @@ CHECKERS: dict[str, Checker] = {
     "tabby": check_tabby,
     "electerm": check_electerm,
     "uniterm": check_uniterm,
+    "oxideterm": check_oxideterm,
     "spekter": check_spekter,
     "go": check_go,
     "php": check_php,
