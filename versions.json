@@ -2040,6 +2040,15 @@
     },
     "electerm": {
       "versions": {
+        "6.0.6": {
+          "url": "https://github.com/electerm/electerm/releases/download/v6.0.6/electerm-6.0.6-linux-x64.tar.gz",
+          "url_windows": "https://github.com/electerm/electerm/releases/download/v6.0.6/electerm-6.0.6-win-x64-portable.tar.gz",
+          "sha256": "187ce6e8d5cdae01d069de0cc1607b484cc819f332a31cb71953c50a0128b164",
+          "sha256_windows": "5cb20aa79b919b66b1be02d160b94e1cb9758c4efc143e0a581fb61efeb8c66b",
+          "binaries": ["electerm"],
+          "binaries_windows": ["electerm.exe"],
+          "lts": true
+        },
         "5.20.0": {
           "url": "https://github.com/electerm/electerm/releases/download/v5.20.0/electerm-5.20.0-linux-x64.tar.gz",
           "url_windows": "https://github.com/electerm/electerm/releases/download/v5.20.0/electerm-5.20.0-win-x64-portable.tar.gz",
@@ -2380,6 +2389,15 @@
     },
     "uv": {
       "versions": {
+        "0.13.12": {
+          "url": "https://releases.astral.sh/github/uv/releases/download/0.13.12/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.12/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee",
+          "sha256_windows": "12c4aa5774d2924cbc8b9b7a6b351951f9dfc5d7f11995742ed558434114bd1d",
+          "binaries": ["uv"],
+          "binaries_windows": ["uv.exe"],
+          "lts": true
+        },
         "0.13.11": {
           "url": "https://releases.astral.sh/github/uv/releases/download/0.13.11/uv-x86_64-unknown-linux-gnu.tar.gz",
           "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.11/uv-x86_64-pc-windows-msvc.zip",
