@@ -43,6 +43,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from copy import deepcopy
@@ -136,6 +137,49 @@ def substitute_version(template: str, old: str, new: str) -> str:
     if old not in template:
         raise ValueError(f"version {old!r} introuvable dans le template: {template}")
     return template.replace(old, new)
+
+
+GITHUB_ASSET_RE = re.compile(r"/releases/download/[^/]+/(?P<name>[^/?#]+)$")
+
+
+def release_asset_name(url: str) -> str | None:
+    """Nom du fichier d'une URL d'asset de release GitHub, sinon None.
+
+    Sert a verifier qu'une URL derivee par substitution de version pointe bien
+    sur un asset **publie** : un renommage cote amont (ou une substitution sur
+    un schema de tag different) produit sinon une URL qui 404, ecrite sans
+    bruit dans versions.json."""
+    match = GITHUB_ASSET_RE.search(url or "")
+    return urllib.parse.unquote(match.group("name")) if match else None
+
+
+def url_exists(url: str) -> tuple[bool, str]:
+    """L'URL repond-elle ? (HEAD, puis GET d'un octet si HEAD est refuse).
+
+    Certains hebergeurs (S3, proxies) renvoient 403/405 sur HEAD : ce n'est pas
+    une absence, donc on retente en GET avec `Range` avant de conclure."""
+    if not url:
+        return True, "vide"
+    headers = {"User-Agent": USER_AGENT}
+    try:
+        request = urllib.request.Request(url, method="HEAD", headers=headers)
+        with urllib.request.urlopen(request, timeout=60) as resp:
+            return True, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 405, 501):
+            return False, f"HTTP {e.code}"
+    except OSError as e:
+        return False, str(e)
+    try:
+        request = urllib.request.Request(
+            url, headers={**headers, "Range": "bytes=0-0"}
+        )
+        with urllib.request.urlopen(request, timeout=60) as resp:
+            return True, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}"
+    except OSError as e:
+        return False, str(e)
 
 
 def sha256_url(url: str) -> str:
@@ -236,8 +280,41 @@ def check_github_latest(
 
     template = versions[old_ver]
     entry = make_entry(template, old_ver, new_ver, args, tool)
+    ensure_release_assets(tool, tag, latest, entry)
 
     return [Update(tool, old_ver, new_ver, entry, "add")]
+
+
+def ensure_release_assets(
+    tool: str, tag: str, release: dict[str, Any], entry: dict[str, Any]
+) -> None:
+    """Refuse une entree dont une URL ne correspond a aucun asset de la release.
+
+    La version suivante est derivee de la precedente en substituant le numero
+    de version dans le **template d'URL** ; ce template ne suit donc que les
+    schemas qui ne changent pas d'une release a l'autre. Un asset renomme en
+    amont, ou un tag d'un autre schema (calver, `-dev-<sha>`), produirait une
+    URL plausible mais inexistante — ecrite telle quelle dans versions.json
+    puis en 404 a l'installation. La liste d'assets est deja dans la reponse
+    de l'API : la verification ne coute aucune requete supplementaire.
+
+    Levee plutot qu'avertissement : le rapport doit sortir en echec, sinon un
+    template perime se lirait « a jour » (cf. compteur d'echecs de `main`)."""
+    names = {a.get("name") for a in (release.get("assets") or []) if a.get("name")}
+    if not names:
+        return
+    missing = []
+    for key in ("url", "url_windows"):
+        url = entry.get(key)
+        name = release_asset_name(url) if isinstance(url, str) else None
+        if name and name not in names:
+            missing.append(f"{key}={name}")
+    if missing:
+        raise ValueError(
+            f"{tool} {tag} : asset(s) absent(s) de la release ({', '.join(missing)}) — "
+            f"nom d'asset renomme en amont ou schema de version different : "
+            f"mettre a jour le template dans versions.json"
+        )
 
 
 def check_bun(current: dict[str, Any], args: argparse.Namespace) -> list[Update]:
@@ -278,9 +355,31 @@ def check_electerm(current: dict[str, Any], args: argparse.Namespace) -> list[Up
 
 
 def check_uniterm(current: dict[str, Any], args: argparse.Namespace) -> list[Update]:
-    # Releases stables ys-ll/uniterm : tag "v2.0.1", assets
-    # uniterm-linux-amd64-v<ver>.tar.gz / uniterm-windows-amd64-portable-v<ver>.zip.
-    return check_github_latest("uniterm", "ys-ll/uniterm", current, args)
+    # Releases stables ys-ll/uniterm : tag semver "v2.0.1", assets
+    # uniterm-linux-amd64-v<ver>.tar.gz et
+    # uniterm-windows-amd64-portable-v<ver>.zip.
+    #
+    # ⚠️ Le depot publie aussi une lignee **calver** ("v2026.06.17") dont le
+    # nom vaut "...-alpha" alors que `prerelease` reste false : `/releases/latest`
+    # peut donc renvoyer une alpha. `parse_version("2026.06.17")` est superieur
+    # a "2.0.1" (comparaison numerique), et la substitution produirait
+    # `uniterm-linux-amd64-v2026.06.17.tar.gz` — qui n'existe pas (les assets
+    # alpha sont nommes `-dev-<sha>`). On n'accepte donc que le schema semver
+    # stable, et `ensure_release_assets` verifie en plus la presence reelle de
+    # l'asset.
+    #
+    # Les builds arm64 existent en amont (linux/windows), mais le registry ne
+    # decrit qu'un artefact par OS et DevConsole est construit pour x86_64 :
+    # on garde `amd64`, comme pour tous les autres outils.
+    semver = re.compile(r"^v(\d+\.\d+\.\d+)$")
+
+    def tag_to_version(tag: str) -> str | None:
+        match = semver.match(tag)
+        return match.group(1) if match else None
+
+    return check_github_latest(
+        "uniterm", "ys-ll/uniterm", current, args, tag_to_version=tag_to_version
+    )
 
 
 def check_oxideterm(current: dict[str, Any], args: argparse.Namespace) -> list[Update]:
