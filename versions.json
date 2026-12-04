@@ -2294,6 +2294,15 @@
     },
     "gh": {
       "versions": {
+        "2.106.1": {
+          "url": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz",
+          "url_windows": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_windows_amd64.zip",
+          "sha256": "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
+          "sha256_windows": "13a7ffb0aee8d0a172a6749916dd6d7b6b5013d4c3b08ef0533c6be769f61425",
+          "binaries": ["bin/gh"],
+          "binaries_windows": ["bin/gh.exe"],
+          "lts": true
+        },
         "2.106.0": {
           "url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz",
           "url_windows": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_windows_amd64.zip",
