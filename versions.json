@@ -2075,6 +2075,15 @@
     },
     "electerm": {
       "versions": {
+        "6.3.6": {
+          "url": "https://github.com/electerm/electerm/releases/download/v6.3.6/electerm-6.3.6-linux-x64.tar.gz",
+          "url_windows": "https://github.com/electerm/electerm/releases/download/v6.3.6/electerm-6.3.6-win-x64-portable.tar.gz",
+          "sha256": "05ea35ab5f731563e341008ec26646153f36567996c1ec3e67efbc7b5df46e91",
+          "sha256_windows": "50cca174c9bde945516bf52ef7b47dc4674cda3e4d04d6753dbb013c7c01f0f6",
+          "binaries": ["electerm"],
+          "binaries_windows": ["electerm.exe"],
+          "lts": true
+        },
         "6.2.8": {
           "url": "https://github.com/electerm/electerm/releases/download/v6.2.8/electerm-6.2.8-linux-x64.tar.gz",
           "url_windows": "https://github.com/electerm/electerm/releases/download/v6.2.8/electerm-6.2.8-win-x64-portable.tar.gz",
@@ -2308,6 +2317,15 @@
     },
     "oxideterm": {
       "versions": {
+        "2.5.1": {
+          "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.1/OxideTerm_2.5.1_linux_x64_portable.tar.gz",
+          "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.1/OxideTerm_2.5.1_windows_x64_portable.zip",
+          "sha256": "adce2c5417af71d85f3d9ad57fa1e6882e50c000a58792b5a7e9cb7a531d0354",
+          "sha256_windows": "429295220dcf67020a6f34e54444f4bca7d6e95bdb733d63e7138e10ddeafb6e",
+          "binaries": ["oxideterm-native"],
+          "binaries_windows": ["oxideterm-native.exe"],
+          "lts": true
+        },
         "2.5.0": {
           "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.0/OxideTerm_2.5.0_linux_x64_portable.tar.gz",
           "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.0/OxideTerm_2.5.0_windows_x64_portable.zip",
