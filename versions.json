@@ -1013,6 +1013,15 @@
     },
     "android_studio": {
       "versions": {
+        "2026.2.3.6": {
+          "url": "https://edgedl.me.gvt1.com/android/studio/ide-zips/2026.2.3.6/android-studio-rabbit3-linux.tar.gz",
+          "url_windows": "https://edgedl.me.gvt1.com/android/studio/ide-zips/2026.2.3.6/android-studio-rabbit3-windows.zip",
+          "sha256": "bf835cefceb7caaa38666d89b67b6b2502cd75e33f0d7e1c39a33b5f349f0889",
+          "sha256_windows": "de4bfcd4966ea803d5b1d1b9872c3aba76fe36bdeb2534a30785ec587df25bc4",
+          "binaries": ["bin/studio.sh"],
+          "binaries_windows": ["bin/studio64"],
+          "lts": true
+        },
         "2026.2.2.8": {
           "url": "https://edgedl.me.gvt1.com/android/studio/ide-zips/2026.2.2.8/android-studio-rabbit2-linux.tar.gz",
           "url_windows": "https://edgedl.me.gvt1.com/android/studio/ide-zips/2026.2.2.8/android-studio-rabbit2-windows.zip",
@@ -1740,6 +1749,14 @@
     },
     "go": {
       "versions": {
+        "1.27.5": {
+          "url": "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
+          "url_windows": "https://go.dev/dl/go1.27.5.windows-amd64.zip",
+          "sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",
+          "sha256_windows": "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847",
+          "binaries": ["bin/go", "bin/gofmt"],
+          "lts": true
+        },
         "1.27.4": {
           "url": "https://go.dev/dl/go1.27.4.linux-amd64.tar.gz",
           "url_windows": "https://go.dev/dl/go1.27.4.windows-amd64.zip",
