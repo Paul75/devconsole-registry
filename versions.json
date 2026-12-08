@@ -1379,6 +1379,15 @@
     },
     "redis": {
       "versions": {
+        "8.12.2": {
+          "url": "https://github.com/Paul75/devconsole-registry/releases/download/redis-8.12.2/redis-8.12.2-linux_x86_64-musl.tar.gz",
+          "sha256": "90b18bde75a7633443b1a74dfeb07778c5a233c7acf5309343d5c28c9ae63968",
+          "binaries": ["redis-server", "redis-cli"],
+          "lts": true,
+          "url_windows": "",
+          "sha256_windows": "",
+          "binaries_windows": ["redis-server", "redis-cli"]
+        },
         "8.12.1": {
           "url": "https://github.com/Paul75/devconsole-registry/releases/download/redis-8.12.1/redis-8.12.1-linux_x86_64-musl.tar.gz",
           "sha256": "f74499bd6bbd15dd0115bd589810e21e698e6342a4fc27f7ec95517abb697b68",
@@ -3108,6 +3117,15 @@
     },
     "sqlite": {
       "versions": {
+        "3.55.0": {
+          "url": "https://github.com/Paul75/devconsole-registry/releases/download/sqlite-3.55.0/sqlite-3.55.0-linux_x86_64-musl.tar.gz",
+          "url_windows": "https://www.sqlite.org/2026/sqlite-tools-win-x64-3550000.zip",
+          "binaries": ["sqlite3", "sqldiff", "sqlite3_analyzer"],
+          "binaries_windows": ["sqlite3.exe", "sqldiff.exe", "sqlite3_analyzer.exe"],
+          "lts": true,
+          "sha256": "3bfa8bfe3c80c12f5586f0ac406b1816e0a933afffaf61409a32e998ef5d6bb7",
+          "sha256_windows": "dc37d68b0009281e489531dbd76b078161e5d002a08056ec4f79e6e31542ebfe"
+        },
         "3.54.1": {
           "url": "https://github.com/Paul75/devconsole-registry/releases/download/sqlite-3.54.1/sqlite-3.54.1-linux_x86_64-musl.tar.gz",
           "url_windows": "https://www.sqlite.org/2026/sqlite-tools-win-x64-3540100.zip",
