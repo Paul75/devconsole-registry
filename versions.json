@@ -811,6 +811,14 @@
     },
     "zed": {
       "versions": {
+        "1.32.0": {
+          "url": "https://github.com/zed-industries/zed/releases/download/v1.32.0/zed-linux-x86_64.tar.gz",
+          "url_windows": "https://github.com/zed-industries/zed/releases/download/v1.32.0/Zed-x86_64.exe",
+          "sha256": "ce164b3f1f92cc947379c6c1dad359d0d7ac05fe1439a5ef387f4ddbc2a8221c",
+          "sha256_windows": "d42f86ec6ee91b26a33cceaea2a2ded8c04dd78fa164cc03e1a4ba40c4d3aa51",
+          "binaries": ["bin/zed"],
+          "lts": true
+        },
         "1.31.0": {
           "url": "https://github.com/zed-industries/zed/releases/download/v1.31.0/zed-linux-x86_64.tar.gz",
           "url_windows": "https://github.com/zed-industries/zed/releases/download/v1.31.0/Zed-x86_64.exe",
@@ -1732,6 +1740,14 @@
     },
     "composer": {
       "versions": {
+        "2.11.4": {
+          "url": "https://github.com/composer/composer/releases/download/2.11.4/composer.phar",
+          "sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de",
+          "binaries": ["composer"],
+          "lts": true,
+          "url_windows": "https://github.com/composer/composer/releases/download/2.11.4/composer.phar",
+          "sha256_windows": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de"
+        },
         "2.11.3": {
           "url": "https://github.com/composer/composer/releases/download/2.11.3/composer.phar",
           "sha256": "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec",
