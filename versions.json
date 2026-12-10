@@ -2546,6 +2546,15 @@
     },
     "uv": {
       "versions": {
+        "0.13.14": {
+          "url": "https://releases.astral.sh/github/uv/releases/download/0.13.14/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.14/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595",
+          "sha256_windows": "6590eab7ee7abf178b34ac8213e3b9ecff61c79c04a4f84cc381481cd0269113",
+          "binaries": ["uv"],
+          "binaries_windows": ["uv.exe"],
+          "lts": true
+        },
         "0.13.13": {
           "url": "https://releases.astral.sh/github/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz",
           "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
@@ -2918,6 +2927,15 @@
     },
     "maven": {
       "versions": {
+        "3.10.3": {
+          "url": "https://dlcdn.apache.org/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz",
+          "url_windows": "https://dlcdn.apache.org/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.zip",
+          "binaries": ["bin/mvn"],
+          "binaries_windows": ["bin/mvn.cmd"],
+          "lts": true,
+          "sha256": "b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1",
+          "sha256_windows": "2de8fb0ea3128cf57d070602a2aa05821647943e1e09bd36f29eb1f7b2bd935d"
+        },
         "3.10.2": {
           "url": "https://dlcdn.apache.org/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.tar.gz",
           "url_windows": "https://dlcdn.apache.org/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.zip",
