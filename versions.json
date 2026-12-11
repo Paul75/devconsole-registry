@@ -1610,6 +1610,15 @@
     },
     "mailpit": {
       "versions": {
+        "1.35.0": {
+          "url": "https://github.com/axllent/mailpit/releases/download/v1.35.0/mailpit-linux-amd64.tar.gz",
+          "url_windows": "https://github.com/axllent/mailpit/releases/download/v1.35.0/mailpit-windows-amd64.zip",
+          "sha256": "5e1aa072d22fbd7a171a1cd55ae98ae6b9f237dee90ad9c9779c48e11674f130",
+          "sha256_windows": "ab7e1b51b8ba38d82ba8862ed8ca16bb2733b5490e311d741bbaf4156a3ef33b",
+          "binaries": ["mailpit"],
+          "binaries_windows": ["mailpit.exe"],
+          "lts": true
+        },
         "1.34.1": {
           "url": "https://github.com/axllent/mailpit/releases/download/v1.34.1/mailpit-linux-amd64.tar.gz",
           "url_windows": "https://github.com/axllent/mailpit/releases/download/v1.34.1/mailpit-windows-amd64.zip",
@@ -2152,6 +2161,15 @@
     },
     "electerm": {
       "versions": {
+        "6.5.8": {
+          "url": "https://github.com/electerm/electerm/releases/download/v6.5.8/electerm-6.5.8-linux-x64.tar.gz",
+          "url_windows": "https://github.com/electerm/electerm/releases/download/v6.5.8/electerm-6.5.8-win-x64-portable.tar.gz",
+          "sha256": "5db5eb59ee1cc205baa3a7614e8ae26591762518094cd0c2d918399c3feb3d52",
+          "sha256_windows": "bf172cff4c6877fb1badf3ba181821a5c96f31a05a187714dfef0d5b6873185c",
+          "binaries": ["electerm"],
+          "binaries_windows": ["electerm.exe"],
+          "lts": true
+        },
         "6.3.6": {
           "url": "https://github.com/electerm/electerm/releases/download/v6.3.6/electerm-6.3.6-linux-x64.tar.gz",
           "url_windows": "https://github.com/electerm/electerm/releases/download/v6.3.6/electerm-6.3.6-win-x64-portable.tar.gz",
