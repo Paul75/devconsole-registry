@@ -2394,6 +2394,15 @@
     },
     "oxideterm": {
       "versions": {
+        "2.5.2": {
+          "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.2/OxideTerm_2.5.2_linux_x64_portable.tar.gz",
+          "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.2/OxideTerm_2.5.2_windows_x64_portable.zip",
+          "sha256": "76bb49a294dc530c0db33b96e67e21c15038cfa57f858d2c7ec2de915885615c",
+          "sha256_windows": "80416fa77d6d28ee01b6d385cc60d70e9e579c438f4b3293ed40a6a829d19ba2",
+          "binaries": ["oxideterm-native"],
+          "binaries_windows": ["oxideterm-native.exe"],
+          "lts": true
+        },
         "2.5.1": {
           "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.1/OxideTerm_2.5.1_linux_x64_portable.tar.gz",
           "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.1/OxideTerm_2.5.1_windows_x64_portable.zip",
@@ -2416,6 +2425,15 @@
     },
     "gh": {
       "versions": {
+        "2.107.0": {
+          "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_amd64.tar.gz",
+          "url_windows": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_windows_amd64.zip",
+          "sha256": "3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270",
+          "sha256_windows": "c3614688f33174151507c695fecdcf6cb66455106a6c6bcd765d6b1ef71c2135",
+          "binaries": ["bin/gh"],
+          "binaries_windows": ["bin/gh.exe"],
+          "lts": true
+        },
         "2.106.1": {
           "url": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_linux_amd64.tar.gz",
           "url_windows": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_windows_amd64.zip",
