@@ -2085,6 +2085,15 @@
     },
     "lazygit": {
       "versions": {
+        "0.68.0": {
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_linux_x86_64.tar.gz",
+          "url_windows": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_windows_x86_64.zip",
+          "sha256": "a6d8b2b1e193f5a51cd69d7f33009d38842e57740a38099deb0a2865cd7c58a4",
+          "sha256_windows": "b8268b59245b7c78267137000194ff23c9072c9d7797689b82f8c7f67e1687b8",
+          "binaries": ["lazygit"],
+          "binaries_windows": ["lazygit.exe"],
+          "lts": true
+        },
         "0.67.0": {
           "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_linux_x86_64.tar.gz",
           "url_windows": "https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_windows_x86_64.zip",
