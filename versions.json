@@ -2448,6 +2448,15 @@
     },
     "oxideterm": {
       "versions": {
+        "2.5.3": {
+          "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.3/OxideTerm_2.5.3_linux_x64_portable.tar.gz",
+          "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.3/OxideTerm_2.5.3_windows_x64_portable.zip",
+          "sha256": "72b50f70f287b948f6d52c375ed77c0ef6e4adfef469fe75898a1b408e4267e2",
+          "sha256_windows": "6130e5123d7d22d3edfce6c36c1362e9a1a5972d50f55d67f514ccbcbde8abd7",
+          "binaries": ["oxideterm-native"],
+          "binaries_windows": ["oxideterm-native.exe"],
+          "lts": true
+        },
         "2.5.2": {
           "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.2/OxideTerm_2.5.2_linux_x64_portable.tar.gz",
           "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.2/OxideTerm_2.5.2_windows_x64_portable.zip",
@@ -3329,6 +3338,15 @@
     },
     "drawio": {
       "versions": {
+        "32.8.8": {
+          "url": "https://github.com/jgraph/drawio-desktop/releases/download/v32.8.8/drawio-x86_64-32.8.8.AppImage",
+          "url_windows": "https://github.com/jgraph/drawio-desktop/releases/download/v32.8.8/draw.io-32.8.8-windows.zip",
+          "sha256": "a67314709218cbafe2e78d9afe778e3f55f66b1f88914ea18f9033d8cc24985b",
+          "sha256_windows": "9d0f118cca66b84693951fb59b345bab004f11668eceb80d3e8b839090178329",
+          "binaries": ["drawio"],
+          "binaries_windows": ["draw.io.exe"],
+          "lts": true
+        },
         "32.8.0": {
           "url": "https://github.com/jgraph/drawio-desktop/releases/download/v32.8.0/drawio-x86_64-32.8.0.AppImage",
           "url_windows": "https://github.com/jgraph/drawio-desktop/releases/download/v32.8.0/draw.io-32.8.0-windows.zip",
