@@ -497,6 +497,15 @@
     },
     "vscode": {
       "versions": {
+        "1.151.0": {
+          "url": "https://update.code.visualstudio.com/1.151.0/linux-x64/stable",
+          "url_windows": "https://update.code.visualstudio.com/1.151.0/win32-x64-archive/stable",
+          "sha256": "ce460d23c1e556c9f14030c19fbd056ca0224f1028c05b8833fcd9933472eac2",
+          "sha256_windows": "ecb55cc9a429bb3330731731471398aca60a108f6d60384513ba88f50b3b062e",
+          "binaries": ["bin/code"],
+          "binaries_windows": ["bin/code.cmd"],
+          "lts": true
+        },
         "1.150.0": {
           "url": "https://update.code.visualstudio.com/1.150.0/linux-x64/stable",
           "url_windows": "https://update.code.visualstudio.com/1.150.0/win32-x64-archive/stable",
