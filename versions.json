@@ -820,6 +820,14 @@
     },
     "zed": {
       "versions": {
+        "1.33.0": {
+          "url": "https://github.com/zed-industries/zed/releases/download/v1.33.0/zed-linux-x86_64.tar.gz",
+          "url_windows": "https://github.com/zed-industries/zed/releases/download/v1.33.0/Zed-x86_64.exe",
+          "sha256": "6faf1458d6b77315b9db8d1e5d2ce8d38bf0b0ed31b70d546abc040760da3eba",
+          "sha256_windows": "24dc5959b4b39de3e547176bd09c0fb8a2705e0cc66625f56eff54d775f395d5",
+          "binaries": ["bin/zed"],
+          "lts": true
+        },
         "1.32.0": {
           "url": "https://github.com/zed-industries/zed/releases/download/v1.32.0/zed-linux-x86_64.tar.gz",
           "url_windows": "https://github.com/zed-industries/zed/releases/download/v1.32.0/Zed-x86_64.exe",
@@ -2515,6 +2523,15 @@
     },
     "gh": {
       "versions": {
+        "2.108.0": {
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz",
+          "url_windows": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip",
+          "sha256": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
+          "sha256_windows": "fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7",
+          "binaries": ["bin/gh"],
+          "binaries_windows": ["bin/gh.exe"],
+          "lts": true
+        },
         "2.107.0": {
           "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_amd64.tar.gz",
           "url_windows": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_windows_amd64.zip",
@@ -2654,6 +2671,15 @@
     },
     "uv": {
       "versions": {
+        "0.13.17": {
+          "url": "https://releases.astral.sh/github/uv/releases/download/0.13.17/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.17/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c",
+          "sha256_windows": "36f0b1614657755db8782842a627bc56f293a6275cfc5d14fa2d62b215646a55",
+          "binaries": ["uv"],
+          "binaries_windows": ["uv.exe"],
+          "lts": true
+        },
         "0.13.16": {
           "url": "https://releases.astral.sh/github/uv/releases/download/0.13.16/uv-x86_64-unknown-linux-gnu.tar.gz",
           "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.16/uv-x86_64-pc-windows-msvc.zip",
@@ -3115,6 +3141,15 @@
     },
     "cloudflared": {
       "versions": {
+        "2026.12.1": {
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.1/cloudflared-linux-amd64",
+          "url_windows": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.1/cloudflared-windows-amd64.exe",
+          "sha256": "0b11d07d65a43a66da5f9a883a8defe8aa5da0d69b4cfcf461601cd32cbf7657",
+          "sha256_windows": "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b",
+          "binaries": ["cloudflared"],
+          "binaries_windows": ["cloudflared.exe"],
+          "lts": true
+        },
         "2026.12.0": {
           "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64",
           "url_windows": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe",
