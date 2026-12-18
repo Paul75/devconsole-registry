@@ -2434,6 +2434,15 @@
     },
     "uniterm": {
       "versions": {
+        "2.2.2": {
+          "url": "https://github.com/ys-ll/uniterm/releases/download/v2.2.2/uniterm-linux-amd64-v2.2.2.tar.gz",
+          "url_windows": "https://github.com/ys-ll/uniterm/releases/download/v2.2.2/uniterm-windows-amd64-portable-v2.2.2.zip",
+          "sha256": "1927e32ece00a60fadad47bdadf86b70cd6f93f568cff4a6bd0a0d1bbb1c159d",
+          "sha256_windows": "172fbb692176d6dcb2927dd54791f4ef451f92ec0387b3021f5b8873c540c9ae",
+          "binaries": ["uniTerm"],
+          "binaries_windows": ["uniTerm.exe"],
+          "lts": true
+        },
         "2.2.1": {
           "url": "https://github.com/ys-ll/uniterm/releases/download/v2.2.1/uniterm-linux-amd64-v2.2.1.tar.gz",
           "url_windows": "https://github.com/ys-ll/uniterm/releases/download/v2.2.1/uniterm-windows-amd64-portable-v2.2.1.zip",
@@ -2474,6 +2483,15 @@
     },
     "oxideterm": {
       "versions": {
+        "2.5.5": {
+          "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.5/OxideTerm_2.5.5_linux_x64_portable.tar.gz",
+          "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.5/OxideTerm_2.5.5_windows_x64_portable.zip",
+          "sha256": "048f6d66db0e4123befee957249d6cebe7c863115f6fae14dee18905483257d1",
+          "sha256_windows": "f64c69fe8f7f931c993287f1f4e3ed2d556948c91b48b65a73c99603494ff5f9",
+          "binaries": ["oxideterm-native"],
+          "binaries_windows": ["oxideterm-native.exe"],
+          "lts": true
+        },
         "2.5.4": {
           "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.4/OxideTerm_2.5.4_linux_x64_portable.tar.gz",
           "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.4/OxideTerm_2.5.4_windows_x64_portable.zip",
@@ -2671,6 +2689,15 @@
     },
     "uv": {
       "versions": {
+        "0.14.0": {
+          "url": "https://releases.astral.sh/github/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9",
+          "sha256_windows": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f",
+          "binaries": ["uv"],
+          "binaries_windows": ["uv.exe"],
+          "lts": true
+        },
         "0.13.17": {
           "url": "https://releases.astral.sh/github/uv/releases/download/0.13.17/uv-x86_64-unknown-linux-gnu.tar.gz",
           "url_windows": "https://releases.astral.sh/github/uv/releases/download/0.13.17/uv-x86_64-pc-windows-msvc.zip",
