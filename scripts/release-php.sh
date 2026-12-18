@@ -125,6 +125,30 @@ CRAFT
 export CC=x86_64-linux-musl-gcc
 export CXX=x86_64-linux-musl-g++
 
+# Isoler pkg-config : l'environnement peut injecter des chemins système (ex. cache
+# devconsole rootless-tc via PKG_CONFIG_PATH) qui font croire à spc qu'une lib
+# (openssl, …) est déjà disponible. spc la saute alors ("already built") sans
+# l'installer dans le buildroot musl, et la compilation échoue plus loin
+# (ex. curl/cmake : "Could NOT find OpenSSL"). On ne garde que le buildroot.
+export PKG_CONFIG_PATH="$BUILD_DIR/buildroot/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="$BUILD_DIR/buildroot/lib/pkgconfig"
+unset PKG_CONFIG_SYSROOT_DIR
+
+# Garde : un pkg-config qui résout openssl hors du buildroot fait croire à spc
+# que la lib est "already built" → il ne l'installe pas dans le buildroot musl,
+# puis curl échoue (cmake "Could NOT find OpenSSL"). Symptôme typique : un
+# PKG_CONFIG_PATH système injecté (cache devconsole rootless-tc, …).
+if pkg-config --exists openssl 2>/dev/null && [ ! -f "$BUILD_DIR/buildroot/lib/pkgconfig/openssl.pc" ]; then
+    openssl_prefix="$(pkg-config --variable=prefix openssl 2>/dev/null || true)"
+    if [ "${openssl_prefix:-}" != "$BUILD_DIR/buildroot" ]; then
+        echo "❌ pkg-config résout openssl hors du buildroot (${openssl_prefix:-?}) alors qu'il n'est pas dans le buildroot." >&2
+        echo "   → spc sauterait openssl ("already built") puis échouerait sur curl (Could NOT find OpenSSL)." >&2
+        echo "   → vérifier PKG_CONFIG_PATH/PKG_CONFIG_LIBDIR, puis purger et relancer :" >&2
+        echo "       rm -rf $BUILD_DIR/buildroot $BUILD_DIR/source $BUILD_DIR/pkgroot $BUILD_DIR/log" >&2
+        exit 1
+    fi
+fi
+
 echo "→ Build PHP (static-php-cli)…"
 "$ROOT/scripts/build-lock.sh" ./spc craft craft.yml
 
