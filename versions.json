@@ -41,6 +41,14 @@
     },
     "php": {
       "versions": {
+        "8.5.14": {
+          "url": "https://github.com/Paul75/devconsole-registry/releases/download/php-8.5.14/php-8.5.14-fpm-linux-x86_64.tar.gz",
+          "url_windows": "https://windows.php.net/downloads/releases/php-8.5.14-nts-Win32-vs17-x64.zip",
+          "sha256": "6357c909944cb89a1684c81e5ec0699f4b91ed645f896a75d6dfafbcd129393d",
+          "sha256_windows": "4cebe0d74f4945e2713062466d5d7cd32c50868ea38bc5606fe95360d582d8ae",
+          "binaries": ["bin/php", "sbin/php-fpm", "bin/php-cgi", "php", "php-cgi", "php-fpm"],
+          "lts": true
+        },
         "8.5.13": {
           "url": "https://github.com/Paul75/devconsole-registry/releases/download/php-8.5.13/php-8.5.13-fpm-linux-x86_64.tar.gz",
           "url_windows": "https://windows.php.net/downloads/releases/php-8.5.13-nts-Win32-vs17-x64.zip",
@@ -86,6 +94,14 @@
           "url_windows": "https://windows.php.net/downloads/releases/php-8.5.8-nts-Win32-vs17-x64.zip",
           "sha256": "14950aca55bf1fcdb0a4dc4dee3543a02f5be5c9a90d5077a51d6c80a521215c",
           "sha256_windows": "63a3f6493f37c9ff3e288ec16621222a6cda5167dd1abffec0019e7f18c8e7e9",
+          "binaries": ["bin/php", "sbin/php-fpm", "bin/php-cgi", "php", "php-cgi", "php-fpm"],
+          "lts": true
+        },
+        "8.4.29": {
+          "url": "https://github.com/Paul75/devconsole-registry/releases/download/php-8.4.29/php-8.4.29-fpm-linux-x86_64.tar.gz",
+          "url_windows": "https://windows.php.net/downloads/releases/php-8.4.29-nts-Win32-vs17-x64.zip",
+          "sha256": "01febe41481f6293a522d6cba3fc08dc8adf41f7ef7b8f01b67ed6910c9e5f74",
+          "sha256_windows": "ed349675f2a8d34dd19867285465ee594e24157c4969c1fe7538366892f0eaa6",
           "binaries": ["bin/php", "sbin/php-fpm", "bin/php-cgi", "php", "php-cgi", "php-fpm"],
           "lts": true
         },
