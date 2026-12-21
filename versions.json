@@ -3496,6 +3496,15 @@
     },
     "drawio": {
       "versions": {
+        "33.0.6": {
+          "url": "https://github.com/jgraph/drawio-desktop/releases/download/v33.0.6/drawio-x86_64-33.0.6.AppImage",
+          "url_windows": "https://github.com/jgraph/drawio-desktop/releases/download/v33.0.6/draw.io-33.0.6-windows.zip",
+          "sha256": "5c138863bc25f03a7e98b3b80e581ed6fcc8e7521c87e62846204cd6607b44d6",
+          "sha256_windows": "1f8cc2fee8353e7b064a781601b50d7389ec5ff731056d1b3790b78a7e018e7c",
+          "binaries": ["drawio"],
+          "binaries_windows": ["draw.io.exe"],
+          "lts": true
+        },
         "32.8.8": {
           "url": "https://github.com/jgraph/drawio-desktop/releases/download/v32.8.8/drawio-x86_64-32.8.8.AppImage",
           "url_windows": "https://github.com/jgraph/drawio-desktop/releases/download/v32.8.8/draw.io-32.8.8-windows.zip",
