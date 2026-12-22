@@ -2229,6 +2229,15 @@
     },
     "electerm": {
       "versions": {
+        "6.8.6": {
+          "url": "https://github.com/electerm/electerm/releases/download/v6.8.6/electerm-6.8.6-linux-x64.tar.gz",
+          "url_windows": "https://github.com/electerm/electerm/releases/download/v6.8.6/electerm-6.8.6-win-x64-portable.tar.gz",
+          "sha256": "bae8876bec19d2745043df5d433fa6e26844383f7314fb65e806bdf43e641876",
+          "sha256_windows": "d9350cfe07b962efb5f28f4212c890669e181f804411a92e474dc0e4190bc6d2",
+          "binaries": ["electerm"],
+          "binaries_windows": ["electerm.exe"],
+          "lts": true
+        },
         "6.6.6": {
           "url": "https://github.com/electerm/electerm/releases/download/v6.6.6/electerm-6.6.6-linux-x64.tar.gz",
           "url_windows": "https://github.com/electerm/electerm/releases/download/v6.6.6/electerm-6.6.6-win-x64-portable.tar.gz",
