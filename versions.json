@@ -485,6 +485,14 @@
     },
     "git": {
       "versions": {
+        "2.98.0": {
+          "url": "https://github.com/Paul75/devconsole-registry/releases/download/git-2.98.0/git-2.98.0-linux-x86_64.tar.gz",
+          "url_windows": "",
+          "sha256": "6133f97d66cead24276d547d83344b4cf4462e933aff29257f8430b80d256a9f",
+          "sha256_windows": "",
+          "binaries": ["bin/git"],
+          "binaries_windows": ["cmd/git"]
+        },
         "2.56.1": {
           "url": "https://github.com/Paul75/devconsole-registry/releases/download/git-2.56.1/git-2.56.1-linux-x86_64.tar.gz",
           "url_windows": "",
