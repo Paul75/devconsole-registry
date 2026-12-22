@@ -2542,6 +2542,15 @@
     },
     "oxideterm": {
       "versions": {
+        "2.5.7": {
+          "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.7/OxideTerm_2.5.7_linux_x64_portable.tar.gz",
+          "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.7/OxideTerm_2.5.7_windows_x64_portable.zip",
+          "sha256": "abc66970e4811d7998cad330fbfcdd8b31fe9869b466e92d66f0a15d7725dd22",
+          "sha256_windows": "5b02efbd6342f601d8d0c9b16a70b7ce301943b5a82c87832309bfc8ded2d58a",
+          "binaries": ["oxideterm-native"],
+          "binaries_windows": ["oxideterm-native.exe"],
+          "lts": true
+        },
         "2.5.6": {
           "url": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.6/OxideTerm_2.5.6_linux_x64_portable.tar.gz",
           "url_windows": "https://github.com/AnalyseDeCircuit/oxideterm/releases/download/v2.5.6/OxideTerm_2.5.6_windows_x64_portable.zip",
