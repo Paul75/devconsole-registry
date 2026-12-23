@@ -2,13 +2,18 @@
 """Detecte les nouvelles versions upstream et met a jour versions.json.
 
 Usage:
-  scripts/check-versions.py                  # rapport seul
+  scripts/check-versions.py                  # rapport ; questionnaire interactif
+                                             #   si terminal (outils, write, sha, commit)
   scripts/check-versions.py --write          # ecrit versions.json (+ sync embarquée DevConsole)
   scripts/check-versions.py --tool node,bun  # sous-ensemble
   scripts/check-versions.py --write --sha    # + telecharge pour calculer sha256
   scripts/check-versions.py --write --commit # + committe registry et embarquee (message genere)
   scripts/check-versions.py --write --fill-sha  # calcule les sha256 manquants des entrees existantes
   scripts/check-versions.py --add php@8.5.10 # ajoute une version (entry JSON stdin)
+  scripts/check-versions.py --quiet          # seules les updates et le resume
+  scripts/check-versions.py --elapsed        # duree totale (par outil avec --verbose)
+  scripts/check-versions.py --verbose        # affichage detaille : une ligne par outil
+  scripts/check-versions.py --no-color       # sortie monochrome forcee
 
 Outils GitHub releases: node, bun, caddy, mailpit, composer, zed, vscodium,
 tabby, uniterm, oxideterm, go, postgres, windterm, bruno, cloudflared, gh, jq, keepassxc, lazygit,
@@ -31,6 +36,32 @@ Non couverts (pas d'API publique stable): wezterm.
 sublime_merge: pas d'API non plus, mais le schema de nommage
 (sublime_merge_build_NNNN) permet une detection par sondage HEAD (croissance
 exponentielle + dichotomie) — les archives publiees restent disponibles.
+
+Affichage: rapport sobre et colore sur stderr (stdout reste reserve a
+--json). Pendant les controles, une seule ligne dynamique est reecrite en
+place : toupie + outil en cours + progression en pourcentage (et compteur de
+trouvailles, duree avec --elapsed). Les trouvailles (mises a jour, erreurs)
+s'affichent au fil de l'eau, suivies du resume final ; les outils a jour ne
+sont plus listes individuellement. --verbose retablit l'affichage detaille
+ancien (une ligne par outil, durees par outil avec --elapsed). Couleurs
+automatiques: desactivees sans TTY (pipe/CI), si NO_COLOR=1 ou TERM=dumb, ou
+avec --no-color ; FORCE_COLOR les retablit meme redirigees.
+
+Sans argument sur un terminal interactif (POSIX), une page de cases a cocher
+(« Options du run ») demande d'abord les choix — ecriture des mises a jour
+(--write), calcul des sha256 des nouveautes par telechargement (--sha, lent),
+completement des sha256 manquants des entrees existantes (--fill-sha, lent ;
+remplace la verification des nouveautes et n'a pas de selecteur), commit
+(--commit), duree (--elapsed) — l'ecriture est pre-cochee (un espace la
+ decoche pour rester en simple rapport) — puis les outils a traiter (vide =
+tous) et le tools_dir DevConsole (vide = detection auto), et affiche le plan
+suivi. Si
+l'ecriture a ete cochee, un selecteur permet de decocher ce qu'on ne veut pas
+(espace coche/decoche, fleches naviguent, entree applique, q quitte sans rien
+ecrire) — sa validation vaut confirmation finale, puis l'ecriture et le
+commit sont effectues. Avec des arguments ou sans TTY (pipe/CI) : aucun
+questionnaire, comportement classique (en mode rapport avec --tool..., le
+selecteur et les questions o/n restent proposes sur terminal).
 """
 
 from __future__ import annotations
@@ -42,6 +73,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,7 +89,677 @@ VERSIONS_PATH = ROOT / "versions.json"
 USER_AGENT = "devconsole-registry-check-versions/1.0"
 
 
-# ─── helpers ─────────────────────────────────────────────────────────────────
+# ─── affichage console ──────────────────────────────────────────────────────
+#
+# Sortie sobre type npm/pnpm sur stderr (stdout reste reserve a --json) :
+# ✓ vert = succes, ↑ cyan = update, ⚠ jaune = avertissement, ✗ rouge =
+# erreur, texte secondaire en dim. Toute la mise en forme passe par la
+# facade `ui` : aucun print() colore ne doit rester dans les checkers.
+
+ANSI_RE = re.compile(r"\033\[[0-9;]*m")
+
+
+class _UI:
+    """Facades d'affichage partagees par tout le script.
+
+    Couleurs auto-desactivees sans TTY (pipe/CI), si NO_COLOR=1 ou TERM=dumb,
+    ou avec --no-color ; FORCE_COLOR (≠ "0") les retablit meme redirigees.
+    L'ordre de priorite : --no-color / NO_COLOR > FORCE_COLOR > TERM=dumb >
+    TTY detecte. Toute sortie stderr passe par _emit(), qui se coordonne avec
+    la ligne de progression dynamique (prog) pour ne pas s'entrelacer avec
+    son thread toupie.
+    """
+
+    RESET = "\033[0m"
+    BOLD = "\033[1m"
+    DIM = "\033[2m"
+    RED = "\033[31m"
+    GREEN = "\033[32m"
+    YELLOW = "\033[33m"
+    CYAN = "\033[36m"
+
+    OK = "✓"
+    UP = "↑"
+    SAME = "="
+    WARN = "⚠"
+    ERR = "✗"
+
+    def __init__(self) -> None:
+        self.enabled = False
+        self.quiet = False
+
+    def init(self, *, no_color: bool = False, quiet: bool = False) -> None:
+        """Resout couleurs (TTY/NO_COLOR/FORCE_COLOR/--no-color) et quiet."""
+        self.quiet = quiet
+        if no_color or os.environ.get("NO_COLOR"):
+            self.enabled = False
+        elif (force := os.environ.get("FORCE_COLOR")) is not None and force != "0":
+            self.enabled = True
+        elif os.environ.get("TERM") == "dumb":
+            self.enabled = False
+        else:
+            self.enabled = sys.stderr.isatty()
+        if self.enabled and os.name == "nt":
+            os.system("")  # active l'interpretation ANSI (Windows 10+)
+
+    # ── sortie coordonnee ──
+
+    def _emit(self, text: str, *, end: str = "\n") -> None:
+        """Ecrit sur stderr en verrouillant la ligne de progression si elle
+        est active (thread toupie) : la ligne dynamique est effacee d'abord
+        (\r\x1b[2K) car le curseur y est laisse en fin de ligne — sans cela
+        le texte s'ajouterait apres la toupie au lieu de s'imprimer au-dessus.
+        Le tick suivant redessine la ligne dynamique sous le texte emis."""
+        if (lock := prog.output_lock()) is not None:
+            with lock:
+                sys.stderr.write("\r\x1b[2K" + text + end)
+        else:
+            sys.stderr.write(text + end)
+
+    # ── composition de fragments ──
+
+    def paint(self, text: str, *codes: str) -> str:
+        if not self.enabled or not codes:
+            return text
+        return "".join(codes) + text + self.RESET
+
+    def bold(self, text: str) -> str:
+        return self.paint(text, self.BOLD)
+
+    def dim(self, text: str) -> str:
+        return self.paint(text, self.DIM)
+
+    def good(self, text: str) -> str:
+        return self.paint(text, self.GREEN)
+
+    def bad(self, text: str) -> str:
+        return self.paint(text, self.RED)
+
+    def warn_c(self, text: str) -> str:
+        return self.paint(text, self.YELLOW)
+
+    def accent(self, text: str) -> str:
+        return self.paint(text, self.CYAN)
+
+    def plain_len(self, text: str) -> int:
+        return len(ANSI_RE.sub("", text))
+
+    # ── lignes du rapport ──
+
+    def header(self, tools: int, modes: list[str]) -> None:
+        """Entete discrete : contexte du run (outils, mode/flags actifs)."""
+        if self.quiet:
+            return
+        self._emit(
+            self.dim(
+                f"check-versions — {tools} outil{'s' if tools > 1 else ''} — "
+                + " · ".join(modes)
+            )
+        )
+
+    def tool(self, name: str, width: int = 0) -> None:
+        self._emit(self.bold(f"→ {name:<{width}}"))
+
+    def uptodate(self, label: str) -> None:
+        if self.quiet:
+            return
+        self._emit(f"  {self.dim(self.SAME)} {self.dim(f'à jour ({label})')}")
+
+    def update(self, upd: Update) -> None:
+        old = upd.old_version or "—"
+        self._emit(
+            f"  {self.accent(self.UP)} {self.dim(old)} {self.dim('→')} "
+            f"{self.accent(upd.new_version)} {self.dim(f'[{upd.mode}]')}"
+        )
+
+    def finding(self, upd: Update, width: int = 0) -> None:
+        """Trouvaille du mode compact : « ↑ outil  ancien → neuf [mode] ».
+        Le nom est inclus (pas de ligne d'outil separate)."""
+        old = upd.old_version or "—"
+        name = f"{upd.tool:<{width}}" if width else upd.tool
+        self._emit(
+            f"  {self.accent(self.UP)} {self.bold(name)} "
+            f"{self.dim(old)} {self.dim('→')} {self.accent(upd.new_version)} "
+            f"{self.dim(f'[{upd.mode}]')}"
+        )
+
+    def tool_error(self, msg: str) -> None:
+        self._emit(
+            f"  {self.paint(self.ERR, self.BOLD, self.RED)} {self.bad(msg)}"
+        )
+
+    def finding_error(self, name: str, msg: str) -> None:
+        """Erreur du mode compact : « ✗ outil — erreur : ... »."""
+        self._emit(
+            f"  {self.paint(self.ERR, self.BOLD, self.RED)} {self.bold(name)} "
+            f"{self.dim('—')} {self.bad(msg)}"
+        )
+
+    def elapsed_line(self, seconds: float) -> None:
+        self._emit(f"    {self.dim(fmt_duration(seconds))}")
+
+    def progress(self, msg: str) -> None:
+        if self.quiet:
+            return
+        self._emit(f"  {self.dim('…')} {self.dim(msg)}")
+
+    def warn(self, msg: str) -> None:
+        self._emit(
+            f"  {self.paint(self.WARN, self.YELLOW)} {self.warn_c(msg)}"
+        )
+
+    def error(self, msg: str) -> None:
+        self._emit(
+            f"  {self.paint(self.ERR, self.BOLD, self.RED)} {self.bad(msg)}"
+        )
+
+    def ok(self, msg: str) -> None:
+        self._emit(f"{self.paint(self.OK, self.GREEN)} {msg}")
+
+    def note(self, msg: str) -> None:
+        """Message neutre (toujours affiche, meme en --quiet)."""
+        self._emit(f"  {self.dim(msg)}")
+
+    def detail(self, msg: str) -> None:
+        """Ligne de detail non coloree (multi-ligne acceptable)."""
+        self._emit("\n".join(f"     {line}" for line in msg.splitlines() or [""]))
+
+    def blank(self) -> None:
+        self._emit("")
+
+    def summary(self, lines: list[str]) -> None:
+        """Bloc final : regle de titre dimensionnee au contenu colorise.
+        Un seul write atomique : jamais de coupure par le thread toupie."""
+        width = max((self.plain_len(l) for l in lines), default=0)
+        body = ["", f"  {self.bold('Résumé')} {self.dim('─' * (width + 2))}"]
+        body.extend(f"    {line}" for line in lines)
+        self._emit("\n".join(body))
+
+
+ui = _UI()
+
+
+def fmt_duration(seconds: float) -> str:
+    """Duree a la francaise : « 3,2 s », « 1 min 05 »."""
+    if seconds >= 60:
+        return f"{int(seconds // 60)} min {int(seconds % 60):02d}"
+    return f"{seconds:.1f}".replace(".", ",") + " s"
+
+
+class _Progress:
+    """Ligne de progression dynamique : une seule ligne reecrite en place.
+
+    Pendant la boucle de controles, le terminal n'affiche pas un outil par
+    ligne mais une ligne unique « ⠹ node (3/24 · 12 % · ↑2) » : un thread
+    secondaire anime le toupie pendant que le thread principal est bloque
+    dans le reseau ; les trouvailles s'impriment au-dessus via _emit() et la
+    ligne se redessine dessous au tick suivant. Inactive sans TTY, en
+    --quiet ou --verbose (affichages classiques). finish() arrete le thread
+    et efface la ligne.
+    """
+
+    SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+
+    def __init__(self) -> None:
+        self.enabled = False
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._frame = 0
+        self._total = 0
+        self._index = 0
+        self._name = ""
+        self._n_found = 0
+        self._elapsed_flag = False
+        self._t0 = 0.0
+
+    def output_lock(self) -> threading.Lock | None:
+        """Verrou a prendre pour ecrire sur stderr sans entrelacer."""
+        return self._lock if self.enabled else None
+
+    def start(
+        self, *, total: int, elapsed: bool = False, enabled: bool = True
+    ) -> None:
+        if not (enabled and not ui.quiet and total > 0 and interactive_terminal()):
+            return
+        self._total = total
+        self._elapsed_flag = elapsed
+        self._t0 = time.perf_counter()
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._spin, daemon=True)
+        self.enabled = True
+        self._thread.start()
+
+    def step(self, name: str, index: int, n_found: int) -> None:
+        """Annonce l'outil en cours (index 0-based) et redessine la ligne."""
+        if not self.enabled:
+            return
+        with self._lock:
+            self._name = name
+            self._index = index
+            self._n_found = n_found
+            self._draw()
+
+    def finish(self) -> None:
+        """Arrete le toupie puis efface la ligne."""
+        if not self.enabled:
+            return
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+        with self._lock:
+            sys.stderr.write("\r\x1b[2K")
+            sys.stderr.flush()
+        self.enabled = False
+
+    def _spin(self) -> None:
+        while not self._stop.wait(0.12):
+            with self._lock:
+                self._frame += 1
+                self._draw()
+
+    def _draw(self) -> None:
+        frame = self.SPINNER[self._frame % len(self.SPINNER)]
+        sys.stderr.write("\r\x1b[2K" + self._render(frame))
+        sys.stderr.flush()
+
+    def _render(self, frame: str) -> str:
+        pct = round(100 * (self._index + 1) / self._total)
+        bits = [f"({self._index + 1}/{self._total} · {pct} %)"]
+        if self._n_found:
+            bits.append(f"{ui.accent(ui.UP)}{self._n_found}")
+        if self._elapsed_flag:
+            bits.append(fmt_duration(time.perf_counter() - self._t0))
+        return f"  {ui.accent(frame)} {ui.bold(self._name)} {ui.dim(' · '.join(bits))}"
+
+
+prog = _Progress()
+
+
+# ─── selection interactive (mode rapport sans --write) ──────────────────────
+
+
+def _read_key() -> str:
+    """Une touche en cbreak (POSIX) : 'up'/'down'/'enter'/'esc' ou caractere.
+
+    Ctrl-C est traduit en KeyboardInterrupt (meme comportement que le reste
+    du script). termios/tty/select importes ici : le module reste importable
+    sur Windows (le selecteur n'y est simplement pas propose)."""
+    import select
+    import termios
+    import tty
+
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setcbreak(fd)
+        # Lire via os.read() directement (et pas sys.stdin.read / buffer) :
+        # les couches tamponnees de Python debordent un chunk entier dans
+        # leur tampon interne, ce qui viderait les octets restants de la
+        # sequence fleche avant le select() et transformerait chaque fleche
+        # en « esc ». os.read consomme exactement un octet du tty.
+        raw = os.read(fd, 1)
+        if not raw:
+            return "esc"
+        ch = raw.decode("utf-8", "replace")
+        if ch == "\x1b":
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if not r:
+                return "esc"
+            if os.read(fd, 1).decode("utf-8", "replace") != "[":
+                return "esc"
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if not r:
+                return "esc"
+            third = os.read(fd, 1).decode("utf-8", "replace")
+            return {"A": "up", "B": "down"}.get(third, "esc")
+        if ch in ("\r", "\n"):
+            return "enter"
+        if ch == "\x03":
+            raise KeyboardInterrupt
+        return ch
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def interactive_select(
+    updates: list[Update],
+    *,
+    read_key=None,
+    out=None,
+) -> list[Update] | None:
+    """Selecteur plein ecran minimaliste (stdlib pur, POSIX) : les mises a
+    jour a ecrire sont cochees par defaut ; l'utilisateur decoche ce qu'il ne
+    veut pas avant de valider.
+
+    Espace coche/decoche, a/n coche tout/rien, ↑/↓ (ou j/k) naviguent,
+    entree valide, q/esc quitte sans rien ecrire (retour None).
+
+    `read_key` et `out` sont injectables pour tester sans terminal reel."""
+    if not updates:
+        return []
+    out = out or sys.stderr
+    read_key = read_key or _read_key
+    state = [True] * len(updates)
+    cursor = 0
+
+    tool_w = max(len(u.tool) for u in updates)
+    old_w = max((len(u.old_version or "—") for u in updates), default=1)
+    new_w = max(len(u.new_version) for u in updates)
+
+    def frame() -> list[str]:
+        checked = sum(state)
+        title = (
+            ui.bold("Mises à jour à appliquer")
+            + " "
+            + ui.dim(f"— {checked}/{len(updates)} cochée(s)")
+        )
+        lines = [title]
+        for i, (u, on) in enumerate(zip(updates, state)):
+            cur = "›" if i == cursor else " "
+            chk = "[x]" if on else "[ ]"
+            old = u.old_version or "—"
+            prefix = f"{cur} {chk} {ui.UP}"
+            if i == cursor:
+                prefix = ui.paint(prefix, ui.BOLD, ui.CYAN)
+            elif on:
+                prefix = ui.good(prefix)
+            else:
+                prefix = ui.dim(prefix)
+            lines.append(
+                f"{prefix} {u.tool:<{tool_w}}  {old:>{old_w}} "
+                f"{ui.dim('→')} {ui.accent(u.new_version.ljust(new_w))}  "
+                f"{ui.dim(f'[{u.mode}]')}"
+            )
+        lines.append(
+            ui.dim(
+                "espace : cocher · a : tout · n : rien · ↑/↓ : naviguer · "
+                "entrée : écrire · q : quitter"
+            )
+        )
+        return lines
+
+    painted: list[str] = []
+
+    def draw(first: bool) -> None:
+        nonlocal painted
+        lines = frame()
+        if first:
+            out.write("\n" + "\n".join("  " + l for l in lines) + "\n")
+        else:
+            # Remonter d'EXACTEMENT le nombre de lignes peintes : le trace
+            # precedent laisse le curseur une ligne SOUS le bloc (chaque
+            # ligne ecrite se termine par \n). Avec N-1 le bloc etait
+            # reecrit une ligne plus bas, laissant un titre residuel qui
+            # s'empilait a chaque touche (fleches, espace...).
+            out.write(f"\x1b[{len(painted)}A")
+            for line in lines:
+                out.write("\r\x1b[2K  " + line + "\n")
+        out.flush()
+        painted = lines
+
+    draw(True)
+    while True:
+        key = read_key()
+        if key in ("q", "Q", "esc"):
+            return None
+        if key in ("up", "k"):
+            cursor = (cursor - 1) % len(updates)
+        elif key in ("down", "j"):
+            cursor = (cursor + 1) % len(updates)
+        elif key == " ":
+            state[cursor] = not state[cursor]
+        elif key in ("a", "A"):
+            state = [True] * len(updates)
+        elif key in ("n", "N"):
+            state = [False] * len(updates)
+        elif key == "enter":
+            return [u for u, on in zip(updates, state) if on]
+        draw(False)
+
+
+def checklist(
+    items: list[tuple[str, str, bool]],
+    *,
+    title: str,
+    read_key=None,
+    out=None,
+) -> list[bool] | None:
+    """Page de cases a cocher (stdlib pur, POSIX) — meme mecanique que le
+    selecteur de mises a jour : espace coche/decoche, ↑/↓ (ou j/k) naviguent,
+    entree valide (retourne l'etat de chaque case), q/esc quitte (None).
+
+    `items` : liste de (libelle, description, coche par defaut) ; `read_key`
+    et `out` injectables pour tester sans terminal reel."""
+    if not items:
+        return []
+    out = out or sys.stderr
+    read_key = read_key or _read_key
+    state = [bool(on) for _, _, on in items]
+    cursor = 0
+    label_w = max(len(label) for label, _, _ in items)
+
+    def frame() -> list[str]:
+        checked = sum(state)
+        lines = [
+            ui.bold(title) + " " + ui.dim(f"— {checked}/{len(items)} cochée(s)")
+        ]
+        for i, ((label, desc, _), on) in enumerate(zip(items, state)):
+            cur = "›" if i == cursor else " "
+            chk = "[x]" if on else "[ ]"
+            left = f"{cur} {chk} {label:<{label_w}}"
+            if i == cursor:
+                line = ui.paint(left, ui.BOLD, ui.CYAN)
+            elif on:
+                line = ui.good(left)
+            else:
+                line = ui.dim(left)
+            lines.append(f"{line}  {ui.dim(desc)}")
+        lines.append(
+            ui.dim(
+                "espace : cocher · ↑/↓ : naviguer · entrée : valider · q : quitter"
+            )
+        )
+        return lines
+
+    painted: list[str] = []
+
+    def draw(first: bool) -> None:
+        nonlocal painted
+        lines = frame()
+        if first:
+            out.write("\n" + "\n".join("  " + l for l in lines) + "\n")
+        else:
+            # Meme correction que interactive_select : remonter du nombre
+            # exact de lignes peintes, sinon le bloc descend d'une ligne a
+            # chaque touche et le titre s'empile au-dessus.
+            out.write(f"\x1b[{len(painted)}A")
+            for line in lines:
+                out.write("\r\x1b[2K  " + line + "\n")
+        out.flush()
+        painted = lines
+
+    draw(True)
+    while True:
+        key = read_key()
+        if key in ("q", "Q", "esc"):
+            return None
+        if key in ("up", "k"):
+            cursor = (cursor - 1) % len(items)
+        elif key in ("down", "j"):
+            cursor = (cursor + 1) % len(items)
+        elif key == " ":
+            state[cursor] = not state[cursor]
+        elif key == "enter":
+            return state
+        draw(False)
+
+
+def confirm(question: str, *, default: bool, indent: str = "") -> bool:
+    """Prompt O/n sur stderr ; entree vide → default ; EOF → default."""
+    hint = " [O/n] " if default else " [o/N] "
+    try:
+        sys.stderr.write(
+            f"{indent}{ui.paint('?', ui.BOLD)} {question}{ui.dim(hint)}"
+        )
+        sys.stderr.flush()
+        line = sys.stdin.readline()
+    except (OSError, EOFError, ValueError):
+        return default
+    if not line:
+        return default
+    answer = line.strip().lower()
+    if not answer:
+        return default
+    return answer in ("o", "oui", "y", "yes", "1", "true")
+
+
+def ask_text(question: str, *, indent: str = "") -> str:
+    """Question ouverte sur stderr ; entree vide → "" ; EOF → ""."""
+    sys.stderr.write(f"{indent}{ui.paint('?', ui.BOLD)} {question}{ui.dim(' : ')}")
+    sys.stderr.flush()
+    try:
+        line = sys.stdin.readline()
+    except (OSError, EOFError, ValueError):
+        return ""
+    return (line or "").strip()
+
+
+def interactive_terminal() -> bool:
+    """Terminal interactif disponible (POSIX, stdin+stderr sur le tty)."""
+    return os.name == "posix" and sys.stdin.isatty() and sys.stderr.isatty()
+
+
+def ask_action_menu(args: argparse.Namespace) -> tuple[bool, bool, bool]:
+    """Ecran de questions du lancement sans argument (terminal interactif).
+
+    Modele « installateur guide » : d'abord une page de cases a cocher pour
+    les options du run — ecriture (--write), sha256 des nouveautes (--sha,
+    lent), completement des sha256 existants (--fill-sha, lent), commit
+    (--commit), duree (--elapsed) — puis les outils a traiter (vide = tous)
+    et le tools_dir DevConsole (vide = detection auto), et affichage du plan
+    qui sera suivi (« write » est précoché : l'espace le décoche pour rester
+    en simple rapport). Retourne (write, sha, commit) pour le flux de
+    verification ; en mode fill-sha (qui remplace la verification et n'a pas
+    de selecteur) les choix sont poses directement sur args (write/commit/
+    fill_sha). args.elapsed et args.tool sont renseignes au passage."""
+    ind = "  "
+    ui.blank()
+    print(
+        f"{ind}{ui.bold('check-versions — mode interactif')} "
+        f"{ui.dim('(aucune option passée)')}",
+        file=sys.stderr,
+    )
+    for line in (
+        "« write » est précoché — espace pour le décocher (simple rapport).",
+        "sha256 et commit restent à cocher (lents / effets forts). Validez,",
+        "indiquez les outils : le rapport s'affiche, suivi de la sélection si",
+        "l'écriture reste cochée.",
+    ):
+        print(f"{ind}{ui.dim(line)}", file=sys.stderr)
+    ui.blank()
+
+    checks = checklist(
+        [
+            (
+                "write",
+                "écrire les mises à jour trouvées dans versions.json (--write)",
+                True,
+            ),
+            (
+                "sha",
+                "calculer les sha256 des nouveautés par téléchargement (--sha, lent)",
+                False,
+            ),
+            (
+                "fill_sha",
+                "compléter les sha256 manquants des entrées existantes "
+                "(--fill-sha, lent)",
+                False,
+            ),
+            (
+                "commit",
+                "committer registry + copie embarquée après écriture (--commit)",
+                False,
+            ),
+            ("elapsed", "afficher la durée totale (--elapsed)", False),
+        ],
+        title="Options du run",
+    )
+    ui.blank()
+    if checks is None:
+        print(
+            f"{ind}{ui.bold('Plan')} "
+            f"{ui.dim('─ rapport des mises à jour seul (aucune écriture)')}",
+            file=sys.stderr,
+        )
+        ui.blank()
+        return False, False, False
+    q_write, q_sha, q_fill, q_commit, q_elapsed = checks
+    if q_fill and q_sha:
+        q_sha = False
+        ui.note(
+            "« fill-sha » remplace la vérification des nouveautés : « sha » décoché."
+        )
+    if (q_sha or q_commit) and not q_write:
+        q_write = True
+        ui.note(
+            "« sha » / « commit » exigent l'écriture : « write » coché automatiquement."
+        )
+    args.elapsed = args.elapsed or q_elapsed
+    if q_fill:
+        # Le mode fill n'a ni verification ni selecteur : les choix s'appliquent
+        # directement aux args (la branche fill de main() lit args.*).
+        args.fill_sha = True
+        args.write = args.write or q_write
+        args.commit = args.commit or q_commit
+
+    raw = ask_text(
+        f"Outils à traiter {ui.dim('— liste csv, vide = tous (ex : node,bun,jq)')}",
+        indent=ind,
+    )
+    parts = [p for p in re.split(r"[,\s]+", raw) if p]
+    if parts:
+        args.tool = ",".join(parts)
+
+    if not q_fill:
+        # Le tools_dir ne sert qu'au controle des versions orphelines apres le
+        # rapport ; le mode fill rend avant ce controle (question inutile).
+        raw_dir = ask_text(
+            f"tools_dir DevConsole "
+            f"{ui.dim('— versions installées, vide = détection auto')}",
+            indent=ind,
+        )
+        if raw_dir:
+            args.tools_dir = raw_dir
+
+    ui.blank()
+    if q_fill:
+        plan = "remplissage des sha256 manquants"
+        if q_write:
+            plan += " → écriture"
+            if q_commit:
+                plan += " + commit"
+        else:
+            plan += " (aperçu : cochez « write » pour appliquer)"
+    else:
+        plan = "rapport des mises à jour"
+        if q_write:
+            plan += " → sélection → écriture de versions.json"
+            if q_sha:
+                plan += " + sha256 calculés"
+            if q_commit:
+                plan += " + commit"
+        else:
+            plan += " seul (aucune écriture)"
+    if args.elapsed:
+        plan += " · durée affichée"
+    print(f"{ind}{ui.bold('Plan')} {ui.dim('─ ' + plan)}", file=sys.stderr)
+    ui.blank()
+    return q_write, q_sha, q_commit
+
+
+# ─── helpers ────────────────────────────────────────────────────────────────
 
 
 def github_token() -> str | None:
@@ -238,11 +941,11 @@ def make_entry(
     if args.sha:
         for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
             if entry.get(src):
-                print(f"  … {tool}: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"{tool} : sha256 {src}")
                 try:
                     entry[dst] = sha256_url(entry[src])
                 except urllib.error.HTTPError as e:
-                    print(f"  ! {tool}: echec sha {src}: {e}", file=sys.stderr)
+                    ui.warn(f"{tool} : échec sha {src} ({e})")
                     entry[dst] = None
     else:
         for key in ("sha256", "sha256_windows"):
@@ -271,7 +974,7 @@ def check_github_latest(
     else:
         new_ver = tag.lstrip("v") if tag else None
     if not new_ver:
-        print(f"  ! {tool}: tag ignore {tag!r}", file=sys.stderr)
+        ui.warn(f"{tool} : tag ignoré {tag!r}")
         return []
 
     old_ver = max_version(list(versions))
@@ -460,7 +1163,7 @@ def check_go(current: dict[str, Any], args: argparse.Namespace) -> list[Update]:
     if args.sha:
         for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
             if entry.get(src) and not entry.get(dst):
-                print(f"  … go: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"go : sha256 {src}")
                 entry[dst] = sha256_url(entry[src])
 
     return [Update("go", old_ver, new_ver, entry, "add")]
@@ -638,7 +1341,7 @@ def check_node(current: dict[str, Any], args: argparse.Namespace) -> list[Update
             if args.sha:
                 for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
                     if entry.get(src):
-                        print(f"  … node: sha256 {src} …", file=sys.stderr)
+                        ui.progress(f"node : sha256 {src}")
                         entry[dst] = sha256_url(entry[src])
 
         updates.append(Update("node", old_ver, new_ver, entry, "replace"))
@@ -701,7 +1404,7 @@ def check_sublime_merge(current: dict[str, Any], args: argparse.Namespace) -> li
             return False
 
     if old_build >= 1_000_000:
-        print("  ! sublime_merge: build enregistree invraisemblable, abandon", file=sys.stderr)
+        ui.warn("sublime_merge : build enregistrée invraisemblable, abandon")
         return []
 
     # Prospection : double le palier jusqu'au premier build manquant. Les
@@ -816,11 +1519,11 @@ def check_gimp(current: dict[str, Any], args: argparse.Namespace) -> list[Update
     for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
         if entry.get(src):
             if args.sha:
-                print(f"  … gimp: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"gimp : sha256 {src}")
                 try:
                     entry[dst] = sha256_url(entry[src])
                 except (urllib.error.HTTPError, urllib.error.URLError, OSError) as e:
-                    print(f"  ! gimp: echec sha {src}: {e}", file=sys.stderr)
+                    ui.warn(f"gimp : échec sha {src} ({e})")
                     entry[dst] = None
             else:
                 entry[dst] = None
@@ -903,12 +1606,12 @@ def check_sqlite(current: dict[str, Any], args: argparse.Namespace) -> list[Upda
                 rel["win"] = parts[2]
 
     if "linux" not in rel:
-        print("  ! sqlite: liens sqlite-tools-linux-x64 introuvables dans download.html", file=sys.stderr)
+        ui.warn("sqlite : liens sqlite-tools-linux-x64 introuvables dans download.html")
         return []
 
     m = re.search(r"sqlite-tools-linux-x64-(\d{6,8})\.zip", rel["linux"])
     if not m:
-        print("  ! sqlite: version in parseable dans l'URL", file=sys.stderr)
+        ui.warn("sqlite : version inparseable dans l'URL")
         return []
     # Encodage 3XXYYZZ → X.Y.Z
     code = m.group(1)
@@ -928,7 +1631,7 @@ def check_sqlite(current: dict[str, Any], args: argparse.Namespace) -> list[Upda
         if "win" in rel:
             entry["url_windows"] = f"https://www.sqlite.org/{rel['win']}"
         else:
-            print("  ! sqlite: pas de lien win-x64 ; sha256_windows non calculable", file=sys.stderr)
+            ui.warn("sqlite : pas de lien win-x64 ; sha256_windows non calculable")
             entry["url_windows"] = None
 
     return [Update("sqlite", old_ver, new_ver, entry, "build")]
@@ -987,11 +1690,11 @@ def check_mongodb(current: dict[str, Any], args: argparse.Namespace) -> list[Upd
         for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
             if entry.get(src):
                 if args.sha:
-                    print(f"  … mongodb: sha256 {src} …", file=sys.stderr)
+                    ui.progress(f"mongodb : sha256 {src}")
                     try:
                         entry[dst] = sha256_url(entry[src])
                     except urllib.error.HTTPError as e:
-                        print(f"  ! mongodb: echec sha {src}: {e}", file=sys.stderr)
+                        ui.warn(f"mongodb : échec sha {src} ({e})")
                         entry[dst] = None
                 else:
                     entry[dst] = None
@@ -1304,11 +2007,11 @@ def check_mysql(current: dict[str, Any], args: argparse.Namespace) -> list[Updat
                 url = entry.get(src)
                 if not url:
                     continue
-                print(f"  … mysql: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"mysql : sha256 {src}")
                 try:
                     entry[dst] = sha256_url(url)
                 except urllib.error.HTTPError as e:
-                    print(f"  ! mysql: echec sha {src}: {e}", file=sys.stderr)
+                    ui.warn(f"mysql : échec sha {src} ({e})")
                     entry[dst] = None
         else:
             for key in ("sha256", "sha256_windows"):
@@ -1324,12 +2027,9 @@ def check_mysql(current: dict[str, Any], args: argparse.Namespace) -> list[Updat
                 return False
 
         if not _url_ok(entry["url"]):
-            print(f"  ! mysql: serie {new_major} ignoree, {entry['url']} introuvable", file=sys.stderr)
+            ui.warn(f"mysql : série {new_major} ignorée, {entry['url']} introuvable")
         elif entry.get("url_windows") and not _url_ok(entry["url_windows"]):
-            print(
-                f"  ! mysql: serie {new_major} ignoree, {entry['url_windows']} introuvable",
-                file=sys.stderr,
-            )
+            ui.warn(f"mysql : série {new_major} ignorée, {entry['url_windows']} introuvable")
         else:
             updates.insert(0, Update("mysql", None, new_ver, entry, "add"))
 
@@ -1374,11 +2074,11 @@ def check_android_studio(current: dict[str, Any], args: argparse.Namespace) -> l
     for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
         if entry.get(src):
             if args.sha:
-                print(f"  … android_studio: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"android_studio : sha256 {src}")
                 try:
                     entry[dst] = sha256_url(entry[src])
                 except urllib.error.HTTPError as e:
-                    print(f"  ! android_studio: echec sha {src}: {e}", file=sys.stderr)
+                    ui.warn(f"android_studio : échec sha {src} ({e})")
                     entry[dst] = None
             else:
                 entry[dst] = None
@@ -1437,11 +2137,11 @@ def check_android_sdk(current: dict[str, Any], args: argparse.Namespace) -> list
     for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
         if entry.get(src):
             if args.sha:
-                print(f"  … android_sdk: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"android_sdk : sha256 {src}")
                 try:
                     entry[dst] = sha256_url(entry[src])
                 except urllib.error.HTTPError as e:
-                    print(f"  ! android_sdk: echec sha {src}: {e}", file=sys.stderr)
+                    ui.warn(f"android_sdk : échec sha {src} ({e})")
                     entry[dst] = None
             else:
                 entry[dst] = None
@@ -1518,12 +2218,31 @@ def fill_missing_shas(data: dict[str, Any], tools: list[str]) -> list[str]:
                     continue
                 if entry.get(dst):
                     continue
-                print(f"  … {name} {ver}: sha256 {src} …", file=sys.stderr)
+                ui.progress(f"{name} {ver} : sha256 {src}")
                 try:
                     entry[dst] = sha256_url(url)
                     filled.append(f"{name} {ver}")
-                except urllib.error.HTTPError as e:
-                    print(f"  ! {name} {ver}: echec sha {src}: {e}", file=sys.stderr)
+                except (urllib.error.HTTPError, OSError) as e:
+                    ui.warn(f"{name} {ver} : échec sha {src} ({e})")
+    return filled
+
+
+def fill_update_shas(updates: list[Update]) -> int:
+    """Calcule a la volee les sha256 manquants des updates choisies (mode
+    interactif : proposition faite avant l'ecriture). Retourne le nombre de
+    hashes calcules ; les echecs laissent le champ vide (l'ecriture reste
+    possible, comme avec --sha en cas d'echec)."""
+    filled = 0
+    for u in updates:
+        for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows")):
+            url = u.entry.get(src)
+            if isinstance(url, str) and url and not u.entry.get(dst):
+                ui.progress(f"{u.tool} {u.new_version} : sha256 {src}")
+                try:
+                    u.entry[dst] = sha256_url(url)
+                    filled += 1
+                except (urllib.error.HTTPError, OSError) as e:
+                    ui.warn(f"{u.tool} : échec sha {src} ({e})")
     return filled
 
 
@@ -1668,31 +2387,26 @@ def warn_orphaned_replace(updates: list[Update], tools_dir: Path | None) -> None
         if not exact:
             continue
         active = active_version_on_disk(tools_dir, u.tool)
-        role = "ACTIVE" if active == u.old_version else "installee"
+        role = "ACTIVE" if active == u.old_version else "installée"
         new_installed = u.new_version in installed
-        print(
-            f"\n  ⚠️  {u.tool} {u.old_version} {role} sur le disque "
-            f"({', '.join(installed)})",
-            file=sys.stderr,
+        ui.blank()
+        ui.warn(
+            f"{u.tool} {u.old_version} {role} sur le disque ({', '.join(installed)})"
         )
-        print(
-            f"     → elle est RETIREE du registre (remplacee par {u.new_version}) et "
-            f"devient invisible/inconnue dans DevConsole.",
-            file=sys.stderr,
+        ui.detail(
+            f"→ elle est RETIRÉE du registre (remplacée par {u.new_version}) et "
+            f"devient invisible/inconnue dans DevConsole."
         )
         if not new_installed:
-            print(
-                f"     → reellement la version {u.new_version} n'est PAS encore "
-                f"installee sur le disque.",
-                file=sys.stderr,
+            ui.detail(
+                f"→ la version {u.new_version} n'est PAS encore installée sur le disque."
             )
-        print(
-            f"     → action recommandee : dans DevConsole (Paramètres > versions), "
-            f"installe puis active la version {u.new_version} pour ne pas rester "
-            f"sur une version orpheline.",
-            file=sys.stderr,
+        ui.detail(
+            f"→ action recommandée : dans DevConsole (Paramètres > versions), "
+            f"installez puis activez la version {u.new_version} pour ne pas rester "
+            f"sur une version orpheline."
         )
-        print(file=sys.stderr)
+        ui.blank()
 
 
 def write_versions_json(data: dict[str, Any]) -> None:
@@ -1719,20 +2433,18 @@ def write_versions_json(data: dict[str, Any]) -> None:
             text=True,
         )
     except OSError as e:
-        print(
-            f"  ⚠ Formatage prettier impossible ({e}) — lancer npm run format "
-            "dans devconsole-registry avant le commit",
-            file=sys.stderr,
+        ui.warn(
+            f"Formatage prettier impossible ({e}) — lancer npm run format "
+            "dans devconsole-registry avant le commit"
         )
         return
     if proc.returncode != 0:
-        print(
-            f"  ⚠ npm run format en echec (rc={proc.returncode}) — "
-            f"versions.json peut rester non forme",
-            file=sys.stderr,
+        ui.warn(
+            f"npm run format en échec (rc={proc.returncode}) — "
+            f"versions.json peut rester non formaté"
         )
         if proc.stderr.strip():
-            print(proc.stderr.strip(), file=sys.stderr)
+            ui.detail(proc.stderr.strip())
 
 
 def devconsole_repo() -> Path | None:
@@ -1770,7 +2482,7 @@ def commit_paths(repo: Path, paths: list[str], message: str) -> bool:
     contrairement a un `git add <chemin>` + `git commit` qui embarquerait
     tout l'index (et le travail en cours de l'utilisateur avec)."""
     if not (repo / ".git").is_dir():
-        print(f"  ⚠ {repo} n'est pas un depot git — commit laisse a la main", file=sys.stderr)
+        ui.warn(f"{repo} n'est pas un dépôt git — commit laissé à la main")
         return False
     try:
         state = subprocess.run(
@@ -1786,9 +2498,9 @@ def commit_paths(repo: Path, paths: list[str], message: str) -> bool:
             check=True,
         )
     except (OSError, subprocess.CalledProcessError) as e:
-        print(f"  ⚠ commit echoue dans {repo} ({e}) — committer a la main", file=sys.stderr)
+        ui.warn(f"commit échoué dans {repo} ({e}) — committer à la main")
         return False
-    print(f"✓ Commit cree dans {repo} : {message.splitlines()[0]}", file=sys.stderr)
+    ui.ok(f"Commit créé dans {repo} : {message.splitlines()[0]}")
     return True
 
 
@@ -1825,10 +2537,9 @@ def auto_commit(
         return
     dc_repo = devconsole_repo()
     if dc_repo is None:
-        print(
-            "  ⚠ repo DevConsole introuvable — embarque non commitee "
-            "(DEVCONSOLE_REPO a definir)",
-            file=sys.stderr,
+        ui.warn(
+            "repo DevConsole introuvable — embarquée non commitée "
+            "(DEVCONSOLE_REPO à définir)"
         )
         return
     commit_paths(dc_repo, [str(Path("src-tauri") / "resources" / "versions.json")], message)
@@ -1881,22 +2592,51 @@ def main() -> int:
         "installees). Detecte automatiquement (portable/XDG/settings) si omis. "
         "Sert a alerter quand un 'replace' retire une version encore installee.",
     )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Desactive les couleurs (auto sans TTY, NO_COLOR, TERM=dumb)",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Seules les mises a jour trouvees et le resume (pas les outils a jour)",
+    )
+    parser.add_argument(
+        "--elapsed",
+        action="store_true",
+        help="Affiche la duree totale (par outil avec --verbose)",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Affichage detaille ancien : une ligne par outil (etat, duree)",
+    )
     args = parser.parse_args()
+    ui.init(no_color=args.no_color, quiet=args.quiet)
+
+    # Lancement sans argument sur un terminal interactif : ecran de questions
+    # (outils / ecriture / sha256 / commit) avant le rapport — jamais en
+    # pipe/CI ni quand des options sont passees en ligne de commande.
+    no_args_tty = len(sys.argv) == 1 and interactive_terminal()
+    q_write = q_sha = q_commit = False
+    if no_args_tty:
+        q_write, q_sha, q_commit = ask_action_menu(args)
 
     if args.commit and not (args.write or args.add):
-        print("--commit necessite --write (ou --add).", file=sys.stderr)
+        ui.error("--commit nécessite --write (ou --add).")
         return 2
 
     if args.add:
         tool, _, version = args.add.partition("@")
         if not tool or not version:
-            print("Usage: --add tool@version  (entry JSON sur stdin)", file=sys.stderr)
+            ui.error("Usage : --add tool@version  (entry JSON sur stdin)")
             return 2
         entry = json.load(sys.stdin)
         data = json.loads(VERSIONS_PATH.read_text(encoding="utf-8"))
         data = apply_updates(data, [Update(tool, None, version, entry, "add")])
         write_versions_json(data)
-        print(f"Ajoute {tool} {version} dans {VERSIONS_PATH}", file=sys.stderr)
+        ui.ok(f"Ajouté {tool} {version} dans {VERSIONS_PATH}")
         if args.commit:
             # Pas de sync ici (c'est update-builds.sh qui le fait apres tous
             # les --add) : seule la registry est commitee.
@@ -1912,18 +2652,15 @@ def main() -> int:
         fill_tools = tools or list(data.get("tools") or {})
         unknown = [t for t in fill_tools if t not in (data.get("tools") or {})]
         if unknown:
-            print(f"Outils inconnus: {', '.join(unknown)}", file=sys.stderr)
-            print(f"Disponibles: {', '.join(data.get('tools') or {})}", file=sys.stderr)
+            ui.error(f"Outils inconnus : {', '.join(unknown)}")
+            ui.note(f"Disponibles : {', '.join(data.get('tools') or {})}")
             return 2
         filled = fill_missing_shas(data, fill_tools)
         if args.write:
             if filled:
                 data = sort_versions_data(data)
                 write_versions_json(data)
-                print(
-                    f"Ecrit {VERSIONS_PATH} ({len(filled)} sha256 rempli(s))",
-                    file=sys.stderr,
-                )
+                ui.ok(f"Écrit {VERSIONS_PATH} ({len(filled)} sha256 rempli(s))")
                 if args.commit:
                     # Pas de sync sur ce chemin : seule la registry est commitee.
                     auto_commit(
@@ -1933,11 +2670,10 @@ def main() -> int:
                         prefix="sha256",
                     )
             else:
-                print("Aucun sha256 manquant.", file=sys.stderr)
+                ui.ok("Aucun sha256 manquant.")
         else:
-            print(
-                f"{len(filled)} sha256 a remplir. Relancer avec --write pour appliquer.",
-                file=sys.stderr,
+            ui.note(
+                f"{len(filled)} sha256 à remplir — relancer avec --write pour appliquer."
             )
         return 0
 
@@ -1945,27 +2681,91 @@ def main() -> int:
         tools = list(CHECKERS)
     unknown = [t for t in tools if t not in CHECKERS]
     if unknown:
-        print(f"Outils inconnus: {', '.join(unknown)}", file=sys.stderr)
-        print(f"Disponibles: {', '.join(CHECKERS)}", file=sys.stderr)
+        ui.error(f"Outils inconnus : {', '.join(unknown)}")
+        ui.note(f"Disponibles : {', '.join(CHECKERS)}")
         return 2
 
     all_updates: list[Update] = []
+    n_uptodate = 0
+    n_errors = 0
+    error_tools: list[str] = []
+    t_start = time.perf_counter()
+    tool_w = max(len(t) for t in tools)
 
-    for name in tools:
-        current = (data.get("tools") or {}).get(name) or {}
-        print(f"→ {name}", file=sys.stderr)
-        try:
-            found = CHECKERS[name](current, args)
-        except Exception as e:
-            print(f"  ! erreur: {e}", file=sys.stderr)
-            continue
-        if not found:
-            cur = list((current.get("versions") or {}))
-            label = max_version(cur) if cur else "?"
-            print(f"  = a jour ({label})", file=sys.stderr)
-        for upd in found:
-            print(f"  ↑ {upd.old_version} → {upd.new_version} [{upd.mode}]", file=sys.stderr)
-        all_updates.extend(found)
+    run_modes = []
+    if args.write:
+        run_modes.append("--write")
+    elif q_write:
+        run_modes.append("--write (après sélection)")
+    if args.sha:
+        run_modes.append("--sha")
+    elif q_sha:
+        run_modes.append("--sha (après sélection)")
+    if args.commit or q_commit:
+        run_modes.append("--commit")
+    if not run_modes:
+        run_modes.append("mode rapport (aucune écriture)")
+    ui.header(len(tools), run_modes)
+
+    # Mode compact par defaut : une seule ligne dynamique (toupie + outil en
+    # cours + pourcentage) reecrite en place ; les trouvailles s'impriment au
+    # fil de l'eau au-dessus. --verbose retablit l'affichage detaille ancien.
+    verbose = args.verbose
+    prog.start(total=len(tools), elapsed=args.elapsed, enabled=not verbose)
+    try:
+        for i, name in enumerate(tools):
+            current = (data.get("tools") or {}).get(name) or {}
+            prog.step(name, i, n_found=len(all_updates))
+            if verbose and not ui.quiet:
+                ui.tool(name, tool_w)
+            t0 = time.perf_counter()
+            try:
+                found = CHECKERS[name](current, args)
+            except Exception as e:
+                if verbose:
+                    if ui.quiet:
+                        ui.tool(name, tool_w)
+                    ui.tool_error(f"erreur : {e}")
+                else:
+                    ui.finding_error(name, f"erreur : {e}")
+                n_errors += 1
+                error_tools.append(name)
+                if verbose and args.elapsed and not ui.quiet:
+                    ui.elapsed_line(time.perf_counter() - t0)
+                continue
+            if not found:
+                n_uptodate += 1
+                if verbose and not ui.quiet:
+                    cur = list((current.get("versions") or {}))
+                    label = max_version(cur) if cur else "?"
+                    ui.uptodate(label)
+            else:
+                if verbose and ui.quiet:
+                    ui.tool(name, tool_w)
+                for upd in found:
+                    if verbose:
+                        ui.update(upd)
+                    else:
+                        ui.finding(upd, tool_w)
+            if verbose and args.elapsed and not ui.quiet:
+                ui.elapsed_line(time.perf_counter() - t0)
+            all_updates.extend(found)
+    finally:
+        prog.finish()
+
+    if not all_updates:
+        counts = []
+        if n_uptodate:
+            counts.append(f"{ui.good(ui.OK)} {n_uptodate} à jour")
+        if n_errors:
+            counts.append(f"{ui.bad(ui.ERR)} {n_errors} en échec ({', '.join(error_tools)})")
+        summary_lines = ["   ".join(counts)] if counts else [f"{ui.good(ui.OK)} registre à jour"]
+        if n_errors:
+            summary_lines.append(f"{ui.dim('→')} réessayer : --tool {','.join(error_tools)}")
+        if args.elapsed:
+            summary_lines.append(ui.dim(f"Durée : {fmt_duration(time.perf_counter() - t_start)}"))
+        ui.summary(summary_lines)
+        return 0
 
     if args.json:
         print(
@@ -1983,76 +2783,156 @@ def main() -> int:
             )
         )
 
-    if not all_updates:
-        print("Aucune mise a jour.", file=sys.stderr)
-        return 0
+    # ── sélection interactive (mode rapport sur terminal) ───────────────────
+    interactive = (
+        not args.write
+        and not args.fill_sha
+        and not args.json
+        and not ui.quiet
+        and interactive_terminal()
+    )
+    write_updates = [u for u in all_updates if u.mode != "build"]
+    do_write = args.write
+    commit_requested = args.commit
+    chosen: list[Update] | None = None
 
-    if args.tools_dir:
-        tools_dir = Path(args.tools_dir)
+    # Questionnaire sans argument : le choix d'ecriture est deja fait, le
+    # selecteur ne sert qu'a decocher ce qu'on ne veut pas — sa validation
+    # (entree) vaut confirmation finale. Avec des options (--tool, --elapsed…),
+    # les questions o/n classiques restent posees apres le selecteur.
+    if interactive and write_updates and (q_write or not no_args_tty):
+        chosen = interactive_select(write_updates)
+        if chosen is None:
+            ui.note("Quitté sans rien écrire.")
+        elif not chosen:
+            ui.note("Aucune mise à jour sélectionnée.")
+            chosen = None
+        else:
+            missing = sum(
+                1
+                for u in chosen
+                for src, dst in (("url", "sha256"), ("url_windows", "sha256_windows"))
+                if isinstance(u.entry.get(src), str)
+                and u.entry.get(src)
+                and not u.entry.get(dst)
+            )
+            if missing and (
+                q_sha
+                or (
+                    not no_args_tty
+                    and confirm(
+                        f"Calculer les {missing} sha256 manquant(s) "
+                        "(téléchargements, lent) ?",
+                        default=False,
+                    )
+                )
+            ):
+                fill_update_shas(chosen)
+            if q_write:
+                do_write = True
+                commit_requested = q_commit
+            elif confirm(
+                f"Écrire {len(chosen)} mise{'s' if len(chosen) > 1 else ''} à jour "
+                "dans versions.json ?",
+                default=True,
+            ):
+                do_write = True
+                if confirm("Créer un commit après écriture (--commit) ?", default=False):
+                    commit_requested = True
+            else:
+                chosen = None
+
+    # ── avertissements (versions orphelines) sur le périmètre réel ───────────
+    if interactive:
+        final_updates = chosen or []
     else:
-        tools_dir = default_tools_dir()
-    if tools_dir is None:
-        print(
-            "\n  (tools_dir DevConsole non detecte : ignore le controle de "
-            "versions orphelines, passe --tools-dir pour l'activer)",
-            file=sys.stderr,
-        )
-    warn_orphaned_replace(all_updates, tools_dir)
+        final_updates = all_updates
+
+    if final_updates:
+        tools_dir = Path(args.tools_dir) if args.tools_dir else default_tools_dir()
+        if tools_dir is None:
+            ui.blank()
+            ui.note(
+                "(tools_dir DevConsole non détecté : contrôle des versions "
+                "orphelines ignoré — passez --tools-dir pour l'activer)"
+            )
+        warn_orphaned_replace(final_updates, tools_dir)
 
     build_updates = [u for u in all_updates if u.mode == "build"]
-    write_updates = [u for u in all_updates if u.mode != "build"]
-    if build_updates:
-        tools_build = ", ".join(sorted({u.tool for u in build_updates}))
-        print(
-            f"{len(build_updates)} outil(s) a construire ({tools_build}) : "
-            "lancer scripts/update-builds.sh",
-            file=sys.stderr,
-        )
 
-    if args.write:
-        if write_updates:
-            new_data = apply_updates(data, write_updates)
-            write_versions_json(new_data)
-            print(
-                f"Ecrit {VERSIONS_PATH} ({len(write_updates)} update(s))",
-                file=sys.stderr,
-            )
-            # Sync automatique de l'embarquée DevConsole (src-tauri/resources/
-            # versions.json) — même comportement que update-builds.sh.
-            sync_script = ROOT / "scripts" / "sync-embedded-registry.sh"
-            synced = False
-            if sync_script.is_file():
-                env = dict(os.environ)
-                if args.commit:
-                    # --commit committe lui-même : le rappel « Committez… » du
-                    # sync deviendrait un doublon contredit une ligne plus bas.
-                    env["SYNC_COMMIT_HINT"] = "0"
-                try:
-                    subprocess.run(
-                        [str(sync_script)],
-                        check=True,
-                        cwd=str(ROOT),
-                        env=env,
-                    )
-                    synced = True
-                except subprocess.CalledProcessError as e:
-                    print(
-                        f"  ⚠ Sync embarquée échouée (rc={e.returncode}) — "
-                        f"relancer manuellement : scripts/sync-embedded-registry.sh",
-                        file=sys.stderr,
-                    )
-            if args.commit:
-                auto_commit(
-                    [u.tool for u in write_updates],
-                    update_details(write_updates),
-                    embedded=synced,
-                )
-    else:
-        print(
-            f"{len(write_updates)} update(s) ecrivable(s). Relancer avec --write "
-            "pour appliquer.",
-            file=sys.stderr,
+    # ── écriture ────────────────────────────────────────────────────────────
+    write_list = chosen if (interactive and chosen) else write_updates
+    if do_write and write_list:
+        new_data = apply_updates(data, write_list)
+        write_versions_json(new_data)
+        ui.ok(
+            f"Écrit {VERSIONS_PATH} "
+            f"({len(write_list)} mise{'s' if len(write_list) > 1 else ''} à jour)"
         )
+        # Sync automatique de l'embarquée DevConsole (src-tauri/resources/
+        # versions.json) — même comportement que update-builds.sh.
+        sync_script = ROOT / "scripts" / "sync-embedded-registry.sh"
+        synced = False
+        if sync_script.is_file():
+            env = dict(os.environ)
+            if commit_requested:
+                # --commit committe lui-même : le rappel « Committez… » du
+                # sync deviendrait un doublon contredit une ligne plus bas.
+                env["SYNC_COMMIT_HINT"] = "0"
+            try:
+                subprocess.run(
+                    [str(sync_script)],
+                    check=True,
+                    cwd=str(ROOT),
+                    env=env,
+                )
+                synced = True
+            except subprocess.CalledProcessError as e:
+                ui.warn(
+                    f"Sync embarquée échouée (rc={e.returncode}) — relancer "
+                    f"manuellement : scripts/sync-embedded-registry.sh"
+                )
+        if commit_requested:
+            auto_commit(
+                [u.tool for u in write_list],
+                update_details(write_list),
+                embedded=synced,
+            )
+
+    # ── résumé ──────────────────────────────────────────────────────────────
+    counts = []
+    if n_uptodate:
+        counts.append(f"{ui.good(ui.OK)} {n_uptodate} à jour")
+    if all_updates:
+        n_maj = len(all_updates)
+        counts.append(
+            f"{ui.accent(ui.UP)} {n_maj} mise{'s' if n_maj > 1 else ''} à jour"
+        )
+    if n_errors:
+        counts.append(f"{ui.bad(ui.ERR)} {n_errors} en échec")
+    summary_lines = ["   ".join(counts)] if counts else [f"{ui.good(ui.OK)} registre à jour"]
+
+    nexts: list[str] = []
+    if n_errors:
+        nexts.append(f"réessayer : --tool {','.join(error_tools)}")
+    if build_updates:
+        names = ", ".join(sorted({u.tool for u in build_updates}))
+        nexts.append(f"construire {names} : scripts/update-builds.sh")
+    if not do_write and write_updates:
+        if no_args_tty and q_write:
+            nexts.append(
+                "appliquer : relancez sans argument et validez le sélecteur "
+                "par Entrée"
+            )
+        elif no_args_tty:
+            nexts.append("appliquer : relancez sans argument et cochez « write »")
+        else:
+            nexts.append("appliquer : relancer avec --write")
+    for n in nexts:
+        summary_lines.append(f"{ui.dim('→')} {n}")
+    if args.elapsed:
+        summary_lines.append(ui.dim(f"Durée : {fmt_duration(time.perf_counter() - t_start)}"))
+    ui.summary(summary_lines)
 
     return 0
 
@@ -2061,5 +2941,6 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except KeyboardInterrupt:
-        print("\nInterrompu.", file=sys.stderr)
+        print(file=sys.stderr)
+        ui.note("Interrompu.")
         raise SystemExit(130)
