@@ -1945,6 +1945,23 @@
     },
     "rust": {
       "versions": {
+        "1.101.0": {
+          "url": "https://static.rust-lang.org/dist/rust-1.101.0-x86_64-unknown-linux-gnu.tar.xz",
+          "url_windows": "https://static.rust-lang.org/dist/rust-1.101.0-x86_64-pc-windows-msvc.tar.xz",
+          "sha256": "1ca5a637c974ee38f38baf6d2bc697d87dc9c221579982d00b44a179f67a8858",
+          "sha256_windows": "453b2fdec4c8629e4c931da148eebcf1a622c4889baf8b4ed09003c78f73731a",
+          "binaries": [
+            "rustc/bin/rustc",
+            "cargo/bin/cargo",
+            "rustc/bin/rustdoc",
+            "rustfmt-preview/bin/rustfmt",
+            "rustfmt-preview/bin/cargo-fmt",
+            "clippy-preview/bin/clippy-driver",
+            "clippy-preview/bin/cargo-clippy",
+            "rust-analyzer-preview/bin/rust-analyzer"
+          ],
+          "lts": true
+        },
         "1.100.1": {
           "url": "https://static.rust-lang.org/dist/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz",
           "url_windows": "https://static.rust-lang.org/dist/rust-1.100.1-x86_64-pc-windows-msvc.tar.xz",
