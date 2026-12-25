@@ -2501,6 +2501,15 @@
     },
     "uniterm": {
       "versions": {
+        "2.3.0": {
+          "url": "https://github.com/ys-ll/uniterm/releases/download/v2.3.0/uniterm-linux-amd64-v2.3.0.tar.gz",
+          "url_windows": "https://github.com/ys-ll/uniterm/releases/download/v2.3.0/uniterm-windows-amd64-portable-v2.3.0.zip",
+          "sha256": "85a10b54a15b81a6ddcc14d27167d3bc4956aae5456e450d8076a0e345a45be0",
+          "sha256_windows": "1e9665080fc9463cb85836f466d9645de7d5badd4205a670e68c9c8f2a49370b",
+          "binaries": ["uniTerm"],
+          "binaries_windows": ["uniTerm.exe"],
+          "lts": true
+        },
         "2.2.3": {
           "url": "https://github.com/ys-ll/uniterm/releases/download/v2.2.3/uniterm-linux-amd64-v2.2.3.tar.gz",
           "url_windows": "https://github.com/ys-ll/uniterm/releases/download/v2.2.3/uniterm-windows-amd64-portable-v2.2.3.zip",
